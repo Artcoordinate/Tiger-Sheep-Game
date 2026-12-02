@@ -20,7 +20,7 @@ import random
 import time
 from typing import List, Optional
 
-from core.rules import SHEEP, TIGER, Game
+from core.rules import SHEEP, TIGER, Game, TIGER_WIN_CAPTURE
 
 Move = tuple
 
@@ -38,9 +38,9 @@ def _env_float(name: str, default: float) -> float:
 def _heuristic(game: Game) -> float:
     """非终局估分，虎视角，范围约 [-1, 1]。
 
-    虎的目标是吃满 10 只羊，所以按吃子进度给分；羊方由调用方取负。
+    虎的目标是吃满 11 只羊，所以按吃子进度给分；羊方由调用方取负。
     """
-    return 2.0 * game.captured / 10.0 - 1.0
+    return 2.0 * game.captured / float(TIGER_WIN_CAPTURE) - 1.0
 
 
 class _Node:
@@ -128,7 +128,7 @@ def choose_move(game: Game, max_depth: Optional[int] = None, time_limit: Optiona
                 break
             pick = rng.choice(moves)
             if sim.player == TIGER:
-                # 轻量启发：虎的模拟里优先吃子，否则随机模拟几乎看不到吃满 10 子
+                # 轻量启发：虎的模拟里优先吃子，否则随机模拟几乎看不到吃满 11 子
                 eats = [mv for mv in moves if mv[0] == "eat"]
                 if eats and rng.random() < 0.7:
                     pick = rng.choice(eats)

@@ -226,8 +226,8 @@
   });
 
   /* 13 */
-  test('吃满 10 枚大臣判王胜', function () {
-    const r = R.checkEnd(mk({ captured: 10 }));
+  test('吃满 11 枚大臣判王胜', function () {
+    const r = R.checkEnd(mk({ captured: 11 }));
     if (!r) return '没有判定结束';
     if (r.winner !== KING) return '判给了 ' + r.winner;
     return true;

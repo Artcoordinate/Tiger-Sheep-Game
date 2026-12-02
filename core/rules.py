@@ -48,6 +48,8 @@ from typing import Dict, List, Optional, Tuple
 from . import board as board_def
 from .board import EMPTY, SHEEP, TIGER, BoardSpec
 
+TIGER_WIN_CAPTURE = 11
+
 Move = Tuple
 
 
@@ -227,10 +229,10 @@ class Game:
         if self.winner is not None:
             return
 
-        # 1) 虎吃满 10 只羊
-        if self.captured >= 10:
+        # 1) 虎吃满 11 只羊
+        if self.captured >= TIGER_WIN_CAPTURE:
             self.winner = TIGER
-            self.end_reason = "虎累计吃掉 10 只羊，虎胜"
+            self.end_reason = "虎累计吃掉 11 只羊，虎胜"
             return
 
         # 2) 300 步和棋（双方各走一步算 1 步）
