@@ -147,10 +147,10 @@
   });
 
   /* 5 */
-  test('先手是王，大臣手里另有 16 枚（8 在场 + 16 = 24）', function () {
+  test('先手是王，大臣手里另有 15 枚（8 在场 + 15 = 23）', function () {
     if (L.firstPlayer !== KING) return '先手是 ' + L.firstPlayer;
-    if (L.sheepInHand !== 16) return '手里 ' + L.sheepInHand;
-    if (L.initBoard.filter(function (v) { return v === MIN; }).length + L.sheepInHand !== 24) return '总数不是 24';
+    if (L.sheepInHand !== 15) return '手里 ' + L.sheepInHand;
+    if (L.initBoard.filter(function (v) { return v === MIN; }).length + L.sheepInHand !== 23) return '总数不是 23';
     return true;
   });
 
@@ -191,9 +191,9 @@
   });
 
   /* 10 */
-  test('放满 16 枚大臣后自动进入走子阶段', function () {
+  test('放满 15 枚大臣后自动进入走子阶段', function () {
     let st = mk({ turn: MIN });
-    for (let n = 0; n < 16; n++) {
+    for (let n = 0; n < 15; n++) {
       const place = R.legalMoves(st).filter(function (m) { return m.kind === 'place'; })[0];
       if (!place) return '第 ' + (n + 1) + ' 手找不到可放的点';
       st = Object.assign({}, st, R.applyMove(st, place));
