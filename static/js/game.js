@@ -56,7 +56,7 @@
   let humanSide = R.KING;       // 人执哪一方
   let aiSide = R.MIN;           // 电脑执哪一方
 
-  const ARCHIVE_KEY = 'tiger_sheep_archive_v1';
+  const ARCHIVE_KEY = 'tiger_sheep_archive_v1_23';
   let records = [];             // 当前这一局的着法（棋谱侧栏用）
   let replayIndex = -1;         // >= 0 表示正在回看第 N 手
   let archive = loadArchive();  // 已存进 localStorage 的完整对局
@@ -91,7 +91,7 @@
       board: L.initBoard.slice(),
       turn: R.RULE.firstPlayer,     // A 的规则：王先走
       phase: 1,                     // 1 = 添子阶段
-      inHand: L.sheepInHand,        // 大臣手里还有 16 枚
+      inHand: L.sheepInHand,        // 大臣手里还有 15 枚
       captured: 0,                  // 已被王吃掉的大臣数
       ply: 0,
       selected: -1,
@@ -266,7 +266,7 @@
 
     if (move.kind === 'place') {
       setHint('大臣放到 ' + move.to + ' 号点，手里还剩 ' + state.inHand + ' 枚。'
-        + (state.phase === 2 ? '16 枚已放完，进入走子阶段。' : ''));
+        + (state.phase === 2 ? '15 枚已放完，进入走子阶段。' : ''));
     } else if (move.kind === 'eat') {
       setHint('王跳过 ' + move.over + ' 号点的大臣落到 ' + move.to
         + ' 号点，累计吃掉 ' + state.captured + ' / ' + R.RULE.kingWinWhenCaptured + ' 枚。');
@@ -525,10 +525,7 @@
 
   /* ---------------------------------------------------------- 导入导出 */
   function today() {
-    // 用本地日期，避免 00:00-08:00（UTC+8）导出时差一天
-    const d = new Date();
-    const pad = function (n) { return String(n).padStart(2, '0'); };
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    return new Date().toISOString().slice(0, 10);
   }
 
   function stamp() {

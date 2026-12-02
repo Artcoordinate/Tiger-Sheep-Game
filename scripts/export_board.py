@@ -18,7 +18,7 @@ window.BOARD_LAYOUT = {
   edges        [[i, j], ...]         76 条单位连线
   adj          [[...], ...]          邻接表
   initBoard    [0, 0, ...]           开局数组，1=王(虎) 2=大臣(羊)
-  sheepInHand  16                    开局大臣手里还有几只没放
+  sheepInHand  15                    开局大臣手里还有几只没放
   firstPlayer  1                     先手：1=王(虎) 2=大臣(羊)
   tigerStart   [8, 28]               王的开局点位（下标）
   sheepStart   [...]                 大臣的开局点位（下标）

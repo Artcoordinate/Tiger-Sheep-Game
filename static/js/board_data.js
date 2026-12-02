@@ -885,7 +885,7 @@ window.BOARD_LAYOUT = {
     0,
     0
   ],
-  "sheepInHand": 16,
+  "sheepInHand": 15,
   "firstPlayer": 1,
   "tigerStart": [
     8,

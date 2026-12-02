@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Iterable, List, Tuple
 
 from core.rules import SHEEP, TIGER, Game
+from core.board import SHEEP_TOTAL
 
 W_CENTER = 4           # 中心度权重：最多给到 4 * 4 = 16 分
 EAT_BONUS = 10_000     # 吃子永远排最前
@@ -29,7 +30,7 @@ def game_from_state(board: List[int], phase: int, player: int,
                     remaining_sheep: int) -> Game:
     """用旧的四参数（棋盘数组 + 阶段 + 行棋方 + 手牌）还原一个 Game。
 
-    `Game.captured` 不由外部传入，按"24 只羊减去场上与手牌"倒推；
+    `Game.captured` 不由外部传入，按"23 只羊减去场上与手牌"倒推；
     `moves` 从 0 起算，只用于终局判定与"越快取胜越好"的步数偏好。
     """
     board = list(board)
@@ -41,7 +42,7 @@ def game_from_state(board: List[int], phase: int, player: int,
     game.phase = phase
     game.player = player
     game.sheep_in_hand = remaining_sheep
-    game.captured = 24 - board.count(SHEEP) - remaining_sheep
+    game.captured = SHEEP_TOTAL - board.count(SHEEP) - remaining_sheep
     game.moves = 0
     game._check_end()
     return game

@@ -1,5 +1,6 @@
 """B 的状态/动作对象与 A 的 Game 之间的边界。状态由浏览器持有。"""
 from core.rules import Game
+from core.board import SHEEP_IN_HAND, SHEEP_TOTAL
 
 
 def integer(value, low, high):
@@ -18,11 +19,11 @@ def load_state(data):
     g.board = [integer(v, 0, 2) for v in board]
     g.player = integer(data.get('turn'), 1, 2)
     g.phase = integer(data.get('phase'), 1, 2)
-    g.sheep_in_hand = integer(data.get('inHand'), 0, 16)
-    g.captured = integer(data.get('captured'), 0, 24)
+    g.sheep_in_hand = integer(data.get('inHand'), 0, SHEEP_IN_HAND)
+    g.captured = integer(data.get('captured'), 0, SHEEP_TOTAL)
     g.moves = integer(data.get('ply'), 0, 300)
-    if board.count(1) != 2 or board.count(2) + g.sheep_in_hand + g.captured != 24:
-        raise ValueError('棋子数量不守恒：2 王、24 大臣（含手牌和被吃）')
+    if board.count(1) != 2 or board.count(2) + g.sheep_in_hand + g.captured != SHEEP_TOTAL:
+        raise ValueError('棋子数量不守恒：2 王、23 大臣（含手牌和被吃）')
     if g.phase != (1 if g.sheep_in_hand else 2):
         raise ValueError('phase 与 inHand 不一致')
     g._check_end()
