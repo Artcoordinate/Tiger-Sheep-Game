@@ -56,7 +56,7 @@
   let humanSide = R.KING;       // 人执哪一方
   let aiSide = R.MIN;           // 电脑执哪一方
 
-  const ARCHIVE_KEY = 'tiger_sheep_archive_v1_23';
+  const ARCHIVE_KEY = 'tiger_sheep_archive_v1_23_capture11';
   let records = [];             // 当前这一局的着法（棋谱侧栏用）
   let replayIndex = -1;         // >= 0 表示正在回看第 N 手
   let archive = loadArchive();  // 已存进 localStorage 的完整对局
