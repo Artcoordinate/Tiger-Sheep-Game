@@ -1,0 +1,795 @@
+--- a/app.py
++++ b/app.py
+@@ -51,12 +51,27 @@
+         g.apply(move_tuple(data.get('move')))
+         return jsonify(state=dump_state(g))
+ 
+-    def compute(g, engine=None):
++    @app.get('/api/cnn/status')
++    def cnn_status():
+         try:
+-            move, used = choose(g, engine)
+-            if move is not None:
++            from mod3.inference import status
++            return jsonify(**status())
++        except ImportError:
++            return jsonify(ready=False, error='请安装实验三 requirements-cnn.txt 依赖')
++
++    def compute(g, engine=None, analyze_only=False):
++        try:
++            analysis = None
++            if engine == 'cnn':
++                from mod3.inference import predict
++                analysis = predict(g)
++                move = move_tuple(analysis['move']) if analysis['move'] else None
++                used = 'cnn'
++            else:
++                move, used = choose(g, engine)
++            if move is not None and not analyze_only:
+                 g.apply(move)
+-            return dict(move=move_object(move), state=dump_state(g), engine=used)
++            return dict(move=move_object(move), state=dump_state(g), engine=used, analysis=analysis)
+         finally:
+             slots.release()
+ 
+@@ -65,6 +80,9 @@
+         data = body()
+         g = load_state(data.get('state'))
+         engine = resolve_engine(data.get('engine'))
++        analyze_only = data.get('analyzeOnly', False)
++        if type(analyze_only) is not bool or (analyze_only and engine != 'cnn'):
++            raise ValueError('analyzeOnly必须为布尔值，且只用于cnn')
+         with lock:
+             now = monotonic()
+             for key, (created, future) in list(jobs.items()):
+@@ -74,7 +92,7 @@
+                 return jsonify(error='AI 队列已满，请稍后重试'), 429
+             key = uuid4().hex
+             try:
+-                jobs[key] = (now, pool.submit(compute, g, engine))
++                jobs[key] = (now, pool.submit(compute, g, engine, analyze_only))
+             except Exception:
+                 slots.release()
+                 raise
+--- a/engines/adapter.py
++++ b/engines/adapter.py
+@@ -2,13 +2,13 @@
+ import os
+ 
+ 
+-AVAILABLE_ENGINES = ('rule_based', 'mcts', 'mock')
++AVAILABLE_ENGINES = ('rule_based', 'mcts', 'cnn', 'mock')
+ 
+ 
+ def resolve_engine(name=None):
+     name = os.environ.get('TIGER_ENGINE', 'rule_based') if name is None else name
+     if not isinstance(name, str) or name not in AVAILABLE_ENGINES:
+-        raise ValueError('没有这个引擎；可选 rule_based / mcts / mock')
++        raise ValueError('没有这个引擎；可选 rule_based / mcts / cnn / mock')
+     if os.environ.get('TIGER_ENGINE_API') == 'legacy' and name != 'mock':
+         raise ValueError('正式引擎使用 choose_move(game)，请清除 TIGER_ENGINE_API=legacy')
+     return name
+--- a/engines/cnn.py
++++ b/engines/cnn.py
+@@ -0,0 +1,2 @@
++"""实验三推理入口：不会静默退回随机算法或MCTS。"""
++from mod3.inference import choose_move
+--- a/mod3/__init__.py
++++ b/mod3/__init__.py
+@@ -0,0 +1 @@
++"""实验三：监督学习 CNN 策略与价值网络，不是 AlphaZero。"""
+--- a/mod3/data.py
++++ b/mod3/data.py
+@@ -0,0 +1,64 @@
++import hashlib
++import json
++from pathlib import Path
++import torch
++from backend import move_tuple
++from core.rules import Game
++from .features import RULE_ID, encode, action_id, legal_mask
++from .sgf import parse_sgf
++
++
++def replay(record):
++    """只接受按本版规则走完的对局；结果/轮次错误直接拒绝。"""
++    if record.get('version') != 1:
++        raise ValueError('棋谱version必须为1')
++    if record.get('rule_id', RULE_ID) != RULE_ID:
++        raise ValueError('棋谱规则指纹不匹配')
++    moves = record.get('moves')
++    if not isinstance(moves, list) or not 1 <= len(moves) <= 300:
++        raise ValueError('训练棋谱须有1..300步')
++    g, samples = Game(), []
++    for i, obj in enumerate(moves, 1):
++        try:
++            if obj.get('side') != ('king' if g.player == 1 else 'minister'):
++                raise ValueError('行棋方错误')
++            move = move_tuple(obj)
++            if move not in g.legal_moves(): raise ValueError('非法动作或终局后继续走子')
++            samples.append((encode(g), action_id(move), legal_mask(g), g.player))
++            g.apply(move)
++        except (ValueError, AttributeError) as e:
++            raise ValueError(f'第{i}步：{e}') from None
++    result = {1: 'king_win', 2: 'minister_win', 0: 'draw', None: None}[g.winner]
++    if result is None or result != record.get('result'):
++        raise ValueError('对局未结束或result与实际终局不一致；不接受旧规则棋谱')
++    targets = [(x, a, mask, 0.0 if g.winner == 0 else (1.0 if side == g.winner else -1.0))
++               for x, a, mask, side in samples]
++    identity = hashlib.sha256(json.dumps(moves, sort_keys=True).encode()).hexdigest()
++    return identity, targets
++
++
++def load_games(path):
++    path = Path(path)
++    files = sorted(p for p in path.rglob('*') if p.suffix.lower() in ('.json', '.sgf')) if path.is_dir() else [path]
++    games, seen = [], set()
++    for file in files:
++        raw = file.read_text(encoding='utf-8-sig')
++        records = parse_sgf(raw) if file.suffix.lower() == '.sgf' else json.loads(raw)
++        if isinstance(records, dict): records = [records]
++        if not isinstance(records, list): raise ValueError(f'{file}:需要棋谱对象或数组')
++        for n, record in enumerate(records, 1):
++            try:
++                key, samples = replay(record)
++            except (ValueError, TypeError, AttributeError) as e:
++                raise ValueError(f'{file.name} 第{n}局：{e}') from None
++            if key not in seen:
++                games.append((key, samples))
++                seen.add(key)
++    if len(games) < 2: raise ValueError('至少需要两局不重复的完整合法棋谱，按整局划分训练/验证')
++    return games
++
++
++def tensors(games):
++    rows = [row for _, samples in games for row in samples]
++    return (torch.stack([r[0] for r in rows]), torch.tensor([r[1] for r in rows]),
++            torch.stack([r[2] for r in rows]), torch.tensor([r[3] for r in rows]))
+--- a/mod3/evaluate.py
++++ b/mod3/evaluate.py
+@@ -0,0 +1,35 @@
++"""独立评估：读取已保存模型，指定留出的整局验证集。"""
++import argparse
++import json
++import os
++from pathlib import Path
++from .data import load_games, tensors
++from .inference import checkpoint
++from .train import metrics
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('--input', required=True)
++    p.add_argument('--model', default='models/cnn_demo.pt')
++    p.add_argument('--split-report', help='仅评估报告中列出的validation_game_ids；不传则评估整个输入')
++    p.add_argument('--output', default='reports/evaluation.json')
++    args = p.parse_args()
++    os.environ['TIGER_CNN_MODEL'] = str(Path(args.model).resolve())
++    games = load_games(args.input)
++    if args.split_report:
++        ids = set(json.loads(Path(args.split_report).read_text())['validation_game_ids'])
++        games = [game for game in games if game[0] in ids]
++        if len(games) != len(ids): raise ValueError('输入中缺少部分验证棋谱')
++    if not games: raise ValueError('没有可评估棋局')
++    model, _ = checkpoint()
++    data = tensors(games)
++    result = dict(model=Path(args.model).name, games=len(games), positions=len(data[0]),
++        metrics=metrics(model,data), note='模仿走法和结果预测指标，不等于对局胜率')
++    out = Path(args.output)
++    out.parent.mkdir(parents=True, exist_ok=True)
++    out.write_text(json.dumps(result,indent=2),encoding='utf-8')
++    print(json.dumps(result,indent=2))
++
++
++if __name__ == '__main__': main()
+--- a/mod3/features.py
++++ b/mod3/features.py
+@@ -0,0 +1,37 @@
++import hashlib
++import json
++import torch
++from core.board import BOARD_37, SHEEP_TOTAL, SHEEP_IN_HAND
++from core.rules import TIGER_WIN_CAPTURE
++
++CHANNELS, ROWS, COLS = 8, 9, 5
++ACTION_SIZE = 37 + 37 * 37
++RULE_ID = hashlib.sha256(json.dumps(dict(points=BOARD_37.points, edges=BOARD_37.edges,
++    initial=BOARD_37.initial, total=SHEEP_TOTAL, hand=SHEEP_IN_HAND,
++    capture=TIGER_WIN_CAPTURE, first=1, draw=300), sort_keys=True).encode()).hexdigest()
++
++
++def encode(game):
++    """绝对棋子通道；价值输出视角为当前行棋方。无效格全为零。"""
++    x = torch.zeros(CHANNELS, ROWS, COLS)
++    for i, (r, c) in enumerate(game.spec.points):
++        x[0, r, c] = game.board[i] == 1
++        x[1, r, c] = game.board[i] == 2
++        x[2, r, c] = 1
++        x[3, r, c] = game.player == 1
++        x[4, r, c] = game.phase == 1
++        x[5, r, c] = game.sheep_in_hand / SHEEP_IN_HAND
++        x[6, r, c] = game.captured / TIGER_WIN_CAPTURE
++        x[7, r, c] = game.moves / 300
++    return x
++
++
++def action_id(move):
++    return move[-1] if move[0] == 'place' else 37 + move[1] * 37 + move[-1]
++
++
++def legal_mask(game):
++    mask = torch.zeros(ACTION_SIZE, dtype=torch.bool)
++    for move in game.legal_moves():
++        mask[action_id(move)] = True
++    return mask
+--- a/mod3/generate.py
++++ b/mod3/generate.py
+@@ -0,0 +1,52 @@
++"""python -m mod3.generate --games 50 --output data/selfplay.json"""
++import argparse
++import json
++import os
++import random
++from pathlib import Path
++from backend import move_object
++from core.rules import Game
++from mod2.mcts import choose_move
++from .features import RULE_ID
++
++
++def generate(games, seed, playouts, rollout, epsilon):
++    rng, records = random.Random(seed), []
++    for n in range(games):
++        g, moves = Game(), []
++        while not g.is_over():
++            g.history.clear()
++            if rng.random() < epsilon:
++                move = rng.choice(g.legal_moves())
++            else:
++                os.environ['TIGER_MCTS_SEED'] = str(rng.randrange(2**31))
++                move = choose_move(g, max_depth=rollout, playouts=playouts, time_limit=3600)
++            moves.append(dict(move_object(move), side='king' if g.player == 1 else 'minister'))
++            g.apply(move)
++        records.append(dict(version=1, rule_id=RULE_ID, engine='mcts', mode='selfplay',
++            result={0:'draw', 1:'king_win', 2:'minister_win'}[g.winner], reason=g.end_reason,
++            moves=moves, source='synthetic_mcts', seed=seed, playouts=playouts,
++            rollout=rollout, epsilon=epsilon))
++        print(f'game {n+1}/{games}: {len(moves)} plies, {records[-1]["result"]}', flush=True)
++    return records
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('--games', type=int, default=50)
++    p.add_argument('--playouts', type=int, default=32)
++    p.add_argument('--rollout', type=int, default=40)
++    p.add_argument('--epsilon', type=float, default=.1)
++    p.add_argument('--seed', type=int, default=23)
++    p.add_argument('--output', default='data/selfplay.json')
++    args = p.parse_args()
++    if args.games < 2 or args.playouts < 1 or args.rollout < 1 or not 0 <= args.epsilon <= 1:
++        p.error('games>=2, playouts/rollout>=1, epsilon在0..1')
++    records = generate(args.games, args.seed, args.playouts, args.rollout, args.epsilon)
++    out = Path(args.output)
++    out.parent.mkdir(parents=True, exist_ok=True)
++    out.write_text(json.dumps(records, ensure_ascii=False), encoding='utf-8')
++    print(f'Saved {out}', flush=True)
++
++
++if __name__ == '__main__': main()
+--- a/mod3/inference.py
++++ b/mod3/inference.py
+@@ -0,0 +1,66 @@
++import os
++from pathlib import Path
++from threading import Lock
++import torch
++from backend import move_object
++from .features import RULE_ID, encode, legal_mask, action_id
++from .network import PolicyValueNet
++
++ROOT = Path(__file__).resolve().parents[1]
++DEFAULT_MODEL = ROOT / 'models/cnn_demo.pt'
++_lock = Lock()
++_cache = None
++torch.set_num_threads(2)
++
++
++def model_path():
++    return Path(os.environ.get('TIGER_CNN_MODEL', str(DEFAULT_MODEL))).resolve()
++
++
++def checkpoint():
++    global _cache
++    path = model_path()
++    if not path.is_file():
++        raise ValueError('CNN模型不存在，请先训练或设置 TIGER_CNN_MODEL')
++    key = (str(path), path.stat().st_mtime_ns, path.stat().st_size)
++    with _lock:
++        if _cache is None or _cache[0] != key:
++            data = torch.load(path, map_location='cpu', weights_only=True)
++            if data.get('rule_id') != RULE_ID or data.get('format') != 1:
++                raise ValueError('模型规则不匹配：需要23枚大臣、吃11枚获胜的本版棋盘模型')
++            model = PolicyValueNet()
++            model.load_state_dict(data['state_dict'])
++            model.eval()
++            _cache = (key, model, data.get('metadata', {}))
++        return _cache[1:]
++
++
++def status():
++    try:
++        _, metadata = checkpoint()
++        return dict(ready=True, model=model_path().name, rule_id=RULE_ID, metadata=metadata)
++    except Exception as e:
++        return dict(ready=False, error=str(e), rule_id=RULE_ID)
++
++
++def predict(game):
++    model, metadata = checkpoint()
++    legal = game.legal_moves()
++    if not legal:
++        return dict(move=None, value=None, recommendations=[], model=model_path().name,
++                    metadata=metadata, perspective='current_player', turn=game.player)
++    with torch.inference_mode():
++        logits, value = model(encode(game).unsqueeze(0))
++        probabilities = torch.softmax(logits[0].masked_fill(~legal_mask(game), -1e9), dim=0)
++    ranked = sorted(((m, float(probabilities[action_id(m)])) for m in legal),
++                    key=lambda item: item[1], reverse=True)
++    return dict(move=move_object(ranked[0][0]), value=float(value[0]),
++                recommendations=[dict(move=move_object(m), probability=p) for m, p in ranked],
++                model=model_path().name, metadata=metadata,
++                perspective='current_player', turn=game.player)
++
++
++def choose_move(game):
++    from backend import move_tuple
++    move = predict(game)['move']
++    return None if move is None else move_tuple(move)
+--- a/mod3/network.py
++++ b/mod3/network.py
+@@ -0,0 +1,18 @@
++import torch
++from torch import nn
++from .features import CHANNELS, ACTION_SIZE
++
++
++class PolicyValueNet(nn.Module):
++    def __init__(self):
++        super().__init__()
++        self.body = nn.Sequential(nn.Conv2d(CHANNELS, 32, 3, padding=1), nn.ReLU(),
++                                  nn.Conv2d(32, 32, 3, padding=1), nn.ReLU())
++        self.policy = nn.Sequential(nn.Conv2d(32, 8, 1), nn.ReLU(), nn.Flatten(),
++                                    nn.Linear(8 * 9 * 5, ACTION_SIZE))
++        self.value = nn.Sequential(nn.Conv2d(32, 4, 1), nn.ReLU(), nn.Flatten(),
++                                   nn.Linear(4 * 9 * 5, 64), nn.ReLU(), nn.Linear(64, 1), nn.Tanh())
++
++    def forward(self, x):
++        h = self.body(x)
++        return self.policy(h), self.value(h).squeeze(-1)
+--- a/mod3/sgf.py
++++ b/mod3/sgf.py
+@@ -0,0 +1,81 @@
++"""读取本组线性SGF集合。拒绝分支、坏属性和未知动作，不静默丢手。"""
++import re
++
++
++def parse_sgf(text):
++    games, nodes, node = [], None, None
++    i = 0
++    while i < len(text):
++        ch = text[i]
++        if ch.isspace() or ch == '\ufeff':
++            i += 1
++            continue
++        if ch == '(':
++            if nodes is not None:
++                raise ValueError('暂不接受SGF变化分支')
++            nodes, node = [], None
++            i += 1
++        elif ch == ';':
++            if nodes is None:
++                raise ValueError('SGF节点缺少外层括号')
++            node = {}
++            nodes.append(node)
++            i += 1
++        elif ch == ')':
++            if not nodes:
++                raise ValueError('空SGF或括号不匹配')
++            games.append(convert(nodes))
++            nodes, node = None, None
++            i += 1
++        elif ch.isupper() and nodes is not None:
++            # B 的导出头允许没有开头分号。
++            if node is None:
++                node = {}
++                nodes.append(node)
++            match = re.match(r'[A-Z]+', text[i:])
++            key = match.group()
++            i += len(key)
++            while i < len(text) and text[i].isspace(): i += 1
++            if i >= len(text) or text[i] != '[':
++                raise ValueError('SGF属性缺少左方括号')
++            i += 1
++            value = ''
++            while i < len(text) and text[i] != ']':
++                if text[i] == '\\':
++                    i += 1
++                    if i >= len(text): raise ValueError('SGF转义不完整')
++                value += text[i]
++                i += 1
++            if i >= len(text): raise ValueError('SGF属性未闭合')
++            if key in node: raise ValueError('SGF重复属性')
++            node[key] = value
++            i += 1
++        else:
++            raise ValueError(f'SGF第{i+1}字符无法解析')
++    if nodes is not None or not games:
++        raise ValueError('SGF未闭合或没有棋局')
++    return games
++
++
++def convert(nodes):
++    head = nodes[0]
++    if head.get('SZ', '37') != '37': raise ValueError('只接受37点棋谱')
++    result = {'B+': 'king_win', 'W+': 'minister_win', '0': 'draw'}.get(head.get('RE'))
++    if result is None: raise ValueError('训练棋谱需要明确终局结果RE')
++    moves = []
++    for node in nodes:
++        for key in ('B', 'W'):
++            if key not in node: continue
++            token = node[key]
++            if re.fullmatch(r'P\d+', token):
++                move = dict(kind='place', to=int(token[1:]), **{'from': -1}, over=-1)
++            elif re.fullmatch(r'M\d+-\d+', token):
++                a, b = map(int, token[1:].split('-'))
++                move = dict(kind='move', to=b, **{'from': a}, over=-1)
++            elif re.fullmatch(r'E\d+-\d+-\d+', token):
++                a, b, c = map(int, token[1:].split('-'))
++                move = dict(kind='eat', to=c, **{'from': a}, over=b)
++            else:
++                raise ValueError('不是本组P/M/E动作格式：' + token)
++            moves.append(dict(move, side='king' if key == 'B' else 'minister'))
++    return dict(version=1, result=result, moves=moves, engine=head.get('AN', 'unknown'))
+--- a/mod3/train.py
++++ b/mod3/train.py
+@@ -0,0 +1,81 @@
++"""按整局分组，监督学习策略交叉熵 + 价值MSE。"""
++import argparse
++import copy
++import json
++import random
++from pathlib import Path
++import torch
++from torch.nn import functional as F
++from .data import load_games, tensors
++from .features import RULE_ID
++from .network import PolicyValueNet
++
++
++def metrics(model, data):
++    x, y, masks, values = data
++    model.eval()
++    with torch.inference_mode():
++        logits, prediction = model(x)
++        logits = logits.masked_fill(~masks, -1e9)
++        ce = F.cross_entropy(logits, y).item()
++        mse = F.mse_loss(prediction, values).item()
++        return dict(loss=ce+mse, policy_ce=ce, value_mse=mse,
++                    policy_accuracy=float((logits.argmax(1)==y).float().mean()),
++                    value_mae=float((prediction-values).abs().mean()))
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('--input', default='data/selfplay.json')
++    p.add_argument('--output', default='models/cnn_model.pt')
++    p.add_argument('--report', default='reports/training.json')
++    p.add_argument('--epochs', type=int, default=20)
++    p.add_argument('--batch-size', type=int, default=64)
++    p.add_argument('--seed', type=int, default=23)
++    p.add_argument('--demo', action='store_true')
++    args = p.parse_args()
++    if args.epochs < 1 or args.batch_size < 1: p.error('epochs/batch-size必须为正数')
++    torch.set_num_threads(2)
++    torch.manual_seed(args.seed)
++    games = load_games(args.input)
++    random.Random(args.seed).shuffle(games)
++    split = max(1, min(len(games)-1, round(len(games)*.8)))
++    train_games, val_games = games[:split], games[split:]
++    train, val = tensors(train_games), tensors(val_games)
++    model = PolicyValueNet()
++    optimizer = torch.optim.Adam(model.parameters(), lr=.001)
++    best, best_state, history = float('inf'), None, []
++    initial = metrics(model, val)
++    for epoch in range(args.epochs):
++        model.train()
++        permutation = torch.randperm(len(train[0]))
++        for ids in permutation.split(args.batch_size):
++            x,y,mask,value = [t[ids] for t in train]
++            logits, v = model(x)
++            loss = F.cross_entropy(logits.masked_fill(~mask, -1e9), y) + F.mse_loss(v,value)
++            optimizer.zero_grad()
++            loss.backward()
++            torch.nn.utils.clip_grad_norm_(model.parameters(), 5)
++            optimizer.step()
++        row = dict(epoch=epoch+1, train=metrics(model, train), validation=metrics(model, val))
++        history.append(row)
++        if row['validation']['loss'] < best:
++            best, best_state = row['validation']['loss'], copy.deepcopy(model.state_dict())
++        print(json.dumps(row), flush=True)
++    metadata = dict(demo=args.demo, seed=args.seed, train_games=len(train_games),
++        validation_games=len(val_games), train_positions=len(train[0]),
++        validation_positions=len(val[0]), epochs=args.epochs,
++        value_definition='expected_result_for_current_player; -1 loss,0 draw,+1 win',
++        probability_warning='policy probabilities, not calibrated win probabilities',
++        initial_validation=initial, best_validation_loss=best)
++    output = Path(args.output)
++    output.parent.mkdir(parents=True, exist_ok=True)
++    torch.save(dict(format=1, rule_id=RULE_ID, state_dict=best_state, metadata=metadata), output)
++    report = Path(args.report)
++    report.parent.mkdir(parents=True, exist_ok=True)
++    report.write_text(json.dumps(dict(metadata=metadata, train_game_ids=[g[0] for g in train_games],
++        validation_game_ids=[g[0] for g in val_games], history=history), indent=2), encoding='utf-8')
++    print(f'Saved {output}; report={report}', flush=True)
++
++
++if __name__ == '__main__': main()
+--- a/static/css/style.css
++++ b/static/css/style.css
+@@ -518,3 +518,5 @@
+     padding: 16px 14px 30px;
+   }
+ }
++
++.cnn-panel{margin:16px 0;padding:18px;border:1px solid #827145;border-radius:12px;background:var(--panel);color:var(--text);}.cnn-panel button{margin-left:14px;padding:8px 14px;cursor:pointer;}.cnn-panel li{padding:5px;}.cnn-panel progress{margin-left:10px;max-width:150px;}
+--- a/static/js/cnn_panel.js
++++ b/static/js/cnn_panel.js
+@@ -0,0 +1,53 @@
++(function () {
++  'use strict';
++  let current = null, revision = 0, busy = false;
++  const button = document.getElementById('cnn-analyze');
++  const status = document.getElementById('cnn-status');
++  const value = document.getElementById('cnn-value');
++  const list = document.getElementById('cnn-recommendations');
++  document.addEventListener('cnn-position', function (event) {
++    const next = JSON.stringify(event.detail);
++    if (current && JSON.stringify(current) === next) return;
++    current = JSON.parse(next);
++    revision++;
++    value.textContent = '';
++    list.textContent = '';
++    status.textContent = '局面已更新，可点击分析。';
++  });
++  button.addEventListener('click', async function () {
++    if (!current || busy) return;
++    const version = revision, snapshot = JSON.parse(JSON.stringify(current));
++    busy = true;
++    button.disabled = true;
++    status.textContent = 'CNN正在分析…';
++    try {
++      const job = await API.request('/api/ai', {state:snapshot,engine:'cnn',analyzeOnly:true});
++      const start = Date.now();
++      let result;
++      do {
++        if (version !== revision) return;
++        result = await API.request('/api/tasks/' + job.taskId);
++        if (result.status === 'done') break;
++        await new Promise(resolve => setTimeout(resolve,150));
++      } while (Date.now() - start < 60000);
++      if (version !== revision) return;
++      if (result.status !== 'done') throw new Error('分析超时');
++      const info = result.analysis;
++      status.textContent = info.model + (info.metadata.demo ? ' · 演示模型，数据较少，棋力未经充分评估' : ' · 已训练模型');
++      value.textContent = info.value === null ? '终局，无可推荐动作。' :
++        '当前行棋方（' + (info.turn === 1 ? '王' : '大臣') + '）估值：' + info.value.toFixed(3);
++      list.textContent = '';
++      info.recommendations.slice(0,5).forEach(function (row) {
++        const li = document.createElement('li'), m = row.move;
++        li.textContent = (m.kind === 'place' ? '放至 ' + m.to :
++          m.from + (m.kind === 'eat' ? ' 跳过 ' + m.over + ' → ' : ' → ') + m.to) +
++          '：' + (row.probability*100).toFixed(1) + '%';
++        const bar = document.createElement('progress');
++        bar.max = 1; bar.value = row.probability;
++        li.appendChild(bar); list.appendChild(li);
++      });
++    } catch (error) {
++      if (version === revision) status.textContent = error.message;
++    } finally { busy = false; button.disabled = false; }
++  });
++})();
+--- a/static/js/game.js
++++ b/static/js/game.js
+@@ -196,6 +196,7 @@
+   /* ---------------------------------------------------------- 渲染 */
+   function render() {
+     view.setState(state);
++    document.dispatchEvent(new CustomEvent('cnn-position', {detail: snapshot()}));
+ 
+     el.minister.textContent = R.count(state.board, R.MIN);
+     el.hand.textContent = state.inHand;
+@@ -407,7 +408,7 @@
+   }
+ 
+   function engineLabel() {
+-    return engineName() === 'mcts' ? 'MCTS' : 'Alpha-Beta';
++    return {mcts:'MCTS',cnn:'CNN',rule_based:'Alpha-Beta'}[engineName()] || engineName();
+   }
+ 
+   function describeMove(rec) {
+@@ -453,6 +454,7 @@
+     if (index < 0 || index >= records.length) return;
+     replayIndex = index;
+     const snap = records[index].after;
++    document.dispatchEvent(new CustomEvent('cnn-position', {detail: snap}));
+     view.setState({
+       board: snap.board, turn: snap.turn, phase: snap.phase,
+       inHand: snap.inHand, captured: snap.captured, ply: snap.ply,
+@@ -466,6 +468,7 @@
+   function exitReplay() {
+     if (replayIndex < 0) return;
+     replayIndex = -1;
++    document.dispatchEvent(new CustomEvent('cnn-position', {detail: snapshot()}));
+     view.setState(state);
+     setHint(hintForTurn());
+     renderRecords();
+--- a/templates/index.html
++++ b/templates/index.html
+@@ -28,11 +28,18 @@
+         <select id="engine-select">
+           <option value="rule_based">Alpha-Beta</option>
+           <option value="mcts">MCTS</option>
++        <option value="cnn" selected>CNN（实验三）</option>
+         </select>
+       </div>
+     </div>
+   </header>
+ 
++  <section class="cnn-panel" aria-label="CNN局面分析">
++    <div><b>实验三 · CNN策略与价值预测</b> <button id="cnn-analyze" type="button">分析当前局面</button></div>
++    <p id="cnn-status">点击分析查看合法动作概率与估值。首次加载模型可能稍慢。</p>
++    <p id="cnn-value"></p><ol id="cnn-recommendations"></ol>
++    <small>估值范围 −1 至 +1，视角为当前行棋方；不是经过校准的胜率。推荐概率仅在合法动作间归一化。</small>
++  </section>
+   <main class="layout">
+ 
+     <section class="board-wrap">
+@@ -131,6 +138,7 @@
+ <script src="../static/js/sgf.js"></script>
+ <script src="../static/js/api.js"></script>
+ <script src="../static/js/board.js"></script>
++<script src="../static/js/cnn_panel.js"></script>
+ <script src="../static/js/game.js"></script>
+ </body>
+ </html>
+--- a/tests/test_c_mod2.py
++++ b/tests/test_c_mod2.py
+@@ -56,7 +56,7 @@
+ 
+     def test_invalid_engine_before_enqueue(self):
+         with patch('app.ThreadPoolExecutor.submit') as submit:
+-            for name in ('', 'bogus', 'adapter', '__init__', '../mcts', 'cnn', [], 1):
++            for name in ('', 'bogus', 'adapter', '__init__', '../mcts', 'alphazero', [], 1):
+                 response = self.client.post('/api/ai', json={'state': dump_state(Game()), 'engine': name})
+                 self.assertEqual(response.status_code, 400, name)
+             submit.assert_not_called()
+--- a/tests/test_cnn.py
++++ b/tests/test_cnn.py
+@@ -0,0 +1,115 @@
++import json
++import math
++import os
++import sys
++import tempfile
++import time
++import unittest
++from pathlib import Path
++from unittest.mock import patch
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++import torch
++from core.rules import Game
++from core.board import SHEEP_TOTAL
++from backend import dump_state, move_tuple
++from mod3.features import encode, action_id, legal_mask, RULE_ID
++from mod3.network import PolicyValueNet
++from mod3.inference import predict
++from mod3.data import load_games, replay
++from mod3.sgf import parse_sgf
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++class CnnTest(unittest.TestCase):
++    def test_shapes_holes_and_actions(self):
++        g = Game()
++        x = encode(g)
++        self.assertEqual(tuple(x.shape), (8,9,5))
++        self.assertEqual(float(x[2].sum()), 37)
++        self.assertEqual(float(x[0].sum()), 2)
++        self.assertEqual(float(x[1].sum()), 8)
++        self.assertTrue(torch.all(x[:,0,1] == 0))
++        ids = [action_id(m) for m in g.legal_moves()]
++        self.assertEqual(len(ids), len(set(ids)))
++        self.assertEqual(legal_mask(g).sum(), len(ids))
++
++    def test_network_backward(self):
++        model = PolicyValueNet()
++        p,v = model(encode(Game()).unsqueeze(0))
++        self.assertEqual(tuple(p.shape), (1,1406))
++        (p.sum()+v.sum()).backward()
++        self.assertIsNotNone(model.body[0].weight.grad)
++
++    def test_predict_masked_both_sides(self):
++        g = Game()
++        before = dump_state(g)
++        for _ in range(2):
++            prediction = predict(g)
++            self.assertAlmostEqual(sum(r['probability'] for r in prediction['recommendations']), 1, places=5)
++            self.assertTrue(-1 <= prediction['value'] <= 1)
++            self.assertTrue(all(move_tuple(r['move']) in g.legal_moves() for r in prediction['recommendations']))
++            self.assertTrue(all(math.isfinite(r['probability']) for r in prediction['recommendations']))
++            if g.moves == 0: self.assertEqual(dump_state(g), before)
++            g.apply(move_tuple(prediction['move']))
++
++    def test_checkpoint_rule_guard(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            path = Path(tmp)/'bad.pt'
++            torch.save(dict(format=1,rule_id='24-sheep-old-rule'),path)
++            with patch.dict(os.environ, {'TIGER_CNN_MODEL':str(path)}):
++                with self.assertRaisesRegex(ValueError, '规则不匹配'):
++                    predict(Game())
++
++    def test_missing_model(self):
++        with patch.dict(os.environ, {'TIGER_CNN_MODEL':str(ROOT/'models/missing.pt')}):
++            with self.assertRaisesRegex(ValueError, '不存在'): predict(Game())
++
++    def test_game_split_and_labels(self):
++        report = json.loads((ROOT/'reports/demo_training.json').read_text())
++        self.assertFalse(set(report['train_game_ids']) & set(report['validation_game_ids']))
++        games = load_games(ROOT/'data/demo_games.json')
++        self.assertEqual(len(games),12)
++        self.assertTrue(all(value in (-1.,0.,1.) for _, rows in games for _,_,_,value in rows))
++
++    def test_reject_incomplete_and_wrong_side(self):
++        record = dict(version=1,result='draw',moves=[dict(kind='move',side='minister',to=0)])
++        with self.assertRaises(ValueError): replay(record)
++        record['moves']=[]
++        with self.assertRaises(ValueError): replay(record)
++
++    def test_sgf_strict_and_replay(self):
++        record = json.loads((ROOT/'data/demo_games.json').read_text(encoding='utf-8'))[0]
++        tokens=[]
++        for move in record['moves']:
++            kind=move['kind']
++            token = ('P'+str(move['to']) if kind=='place' else
++                'M'+str(move['from'])+'-'+str(move['to']) if kind=='move' else
++                f'E{move["from"]}-{move["over"]}-{move["to"]}')
++            tokens.append(';'+('B' if move['side']=='king' else 'W')+'['+token+']')
++        text='(;GM[1]SZ[37]RE[B+]AN[mcts]'+''.join(tokens)+')'
++        parsed=parse_sgf(text)
++        self.assertEqual(replay(parsed[0])[0], replay(record)[0])
++        with self.assertRaises(ValueError): parse_sgf('(;RE[B+];B[unknown])')
++        with self.assertRaises(ValueError): parse_sgf('(;RE[B+]')
++
++    def test_cnn_async_api_analysis_only(self):
++        from app import create_app
++        app=create_app()
++        client=app.test_client()
++        try:
++            self.assertTrue(client.get('/api/cnn/status').json['ready'])
++            for analyze in (True,False):
++                start = client.post('/api/ai',json=dict(state=dump_state(Game()),engine='cnn',analyzeOnly=analyze))
++                self.assertEqual(start.status_code,202)
++                for _ in range(200):
++                    result=client.get('/api/tasks/'+start.json['taskId'])
++                    if result.json['status']!='pending':break
++                    time.sleep(.01)
++                self.assertEqual(result.status_code,200,result.json)
++                self.assertEqual(result.json['state']['ply'],0 if analyze else 1)
++                self.assertEqual(result.json['engine'],'cnn')
++                self.assertIsNotNone(result.json['analysis']['value'])
++            invalid=client.post('/api/ai',json=dict(state=dump_state(Game()),engine='mcts',analyzeOnly=True))
++            self.assertEqual(invalid.status_code,400)
++        finally: app.extensions['ai_pool'].shutdown(wait=True)

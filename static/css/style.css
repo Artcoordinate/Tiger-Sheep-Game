@@ -518,3 +518,5 @@ html, body {
     padding: 16px 14px 30px;
   }
 }
+
+.cnn-panel{margin:16px 0;padding:18px;border:1px solid #827145;border-radius:12px;background:var(--panel);color:var(--text);}.cnn-panel button{margin-left:14px;padding:8px 14px;cursor:pointer;}.cnn-panel li{padding:5px;}.cnn-panel progress{margin-left:10px;max-width:150px;}
