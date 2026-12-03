@@ -196,6 +196,7 @@
   /* ---------------------------------------------------------- 渲染 */
   function render() {
     view.setState(state);
+    document.dispatchEvent(new CustomEvent('cnn-position', {detail: snapshot()}));
 
     el.minister.textContent = R.count(state.board, R.MIN);
     el.hand.textContent = state.inHand;
@@ -407,7 +408,7 @@
   }
 
   function engineLabel() {
-    return engineName() === 'mcts' ? 'MCTS' : 'Alpha-Beta';
+    return {mcts:'MCTS',cnn:'CNN',rule_based:'Alpha-Beta'}[engineName()] || engineName();
   }
 
   function describeMove(rec) {
@@ -453,6 +454,7 @@
     if (index < 0 || index >= records.length) return;
     replayIndex = index;
     const snap = records[index].after;
+    document.dispatchEvent(new CustomEvent('cnn-position', {detail: snap}));
     view.setState({
       board: snap.board, turn: snap.turn, phase: snap.phase,
       inHand: snap.inHand, captured: snap.captured, ply: snap.ply,
@@ -466,6 +468,7 @@
   function exitReplay() {
     if (replayIndex < 0) return;
     replayIndex = -1;
+    document.dispatchEvent(new CustomEvent('cnn-position', {detail: snapshot()}));
     view.setState(state);
     setHint(hintForTurn());
     renderRecords();

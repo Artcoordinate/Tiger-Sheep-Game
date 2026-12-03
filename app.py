@@ -8,13 +8,12 @@ from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from backend import load_state, dump_state, move_tuple, move_object
 from core.rules import Game
-from engines.adapter import choose, resolve_engine, AVAILABLE_ENGINES
-from records import validate_record
+from engines.adapter import choose, resolve_engine
 
 
 def create_app():
     app = Flask(__name__)
-    app.config['MAX_CONTENT_LENGTH'] = 262144
+    app.config['MAX_CONTENT_LENGTH'] = 16384
     pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='ai')
     slots = BoundedSemaphore(4)
     jobs, lock = {}, Lock()
@@ -52,28 +51,38 @@ def create_app():
         g.apply(move_tuple(data.get('move')))
         return jsonify(state=dump_state(g))
 
-    @app.get('/api/engines')
-    def engines():
-        return jsonify(engines=list(AVAILABLE_ENGINES), default=resolve_engine())
-
-    @app.post('/api/records/validate')
-    def record_validate():
-        return jsonify(**validate_record(body().get('record')))
-
-    def compute(g, selected_engine):
+    @app.get('/api/cnn/status')
+    def cnn_status():
         try:
-            move, engine = choose(g, selected_engine)
-            if move is not None:
+            from mod3.inference import status
+            return jsonify(**status())
+        except ImportError:
+            return jsonify(ready=False, error='请安装实验三 requirements-cnn.txt 依赖')
+
+    def compute(g, engine=None, analyze_only=False):
+        try:
+            analysis = None
+            if engine == 'cnn':
+                from mod3.inference import predict
+                analysis = predict(g)
+                move = move_tuple(analysis['move']) if analysis['move'] else None
+                used = 'cnn'
+            else:
+                move, used = choose(g, engine)
+            if move is not None and not analyze_only:
                 g.apply(move)
-            return dict(move=move_object(move), state=dump_state(g), engine=engine)
+            return dict(move=move_object(move), state=dump_state(g), engine=used, analysis=analysis)
         finally:
             slots.release()
 
     @app.post('/api/ai')
     def ai():
         data = body()
-        selected_engine = resolve_engine(data.get('engine'))
         g = load_state(data.get('state'))
+        engine = resolve_engine(data.get('engine'))
+        analyze_only = data.get('analyzeOnly', False)
+        if type(analyze_only) is not bool or (analyze_only and engine != 'cnn'):
+            raise ValueError('analyzeOnly必须为布尔值，且只用于cnn')
         with lock:
             now = monotonic()
             for key, (created, future) in list(jobs.items()):
@@ -83,11 +92,11 @@ def create_app():
                 return jsonify(error='AI 队列已满，请稍后重试'), 429
             key = uuid4().hex
             try:
-                jobs[key] = (now, pool.submit(compute, g, selected_engine))
+                jobs[key] = (now, pool.submit(compute, g, engine, analyze_only))
             except Exception:
                 slots.release()
                 raise
-        return jsonify(taskId=key, status='pending', engine=selected_engine), 202
+        return jsonify(taskId=key, status='pending', engine=engine), 202
 
     @app.get('/api/tasks/<key>')
     def task(key):

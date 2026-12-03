@@ -1,0 +1,13 @@
+{
+  "model": "cnn_demo.pt",
+  "games": 2,
+  "positions": 244,
+  "metrics": {
+    "loss": 2.6830112459138036,
+    "policy_ce": 2.6735997200012207,
+    "value_mse": 0.009411525912582874,
+    "policy_accuracy": 0.0901639312505722,
+    "value_mae": 0.09556440263986588
+  },
+  "note": "\u6a21\u4eff\u8d70\u6cd5\u548c\u7ed3\u679c\u9884\u6d4b\u6307\u6807\uff0c\u4e0d\u7b49\u4e8e\u5bf9\u5c40\u80dc\u7387"
+}
