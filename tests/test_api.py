@@ -63,7 +63,7 @@ class ApiTest(unittest.TestCase):
         g = Game()
         g.moves = 300
         state = dump_state(g)
-        self.assertTrue(self.client.post('/api/state', json={'state': state}).json['state']['over'])
+        self.assertFalse(self.client.post('/api/state', json={'state': state}).json['state']['over'])
         self.assertEqual(self.client.get('/api/state').json['state']['ply'], 0)
         self.assertEqual(self.client.get('/api/tasks/missing').status_code, 404)
 

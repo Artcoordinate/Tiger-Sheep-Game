@@ -4,11 +4,11 @@ import torch
 from core.board import BOARD_37, SHEEP_TOTAL, SHEEP_IN_HAND
 from core.rules import TIGER_WIN_CAPTURE
 
-CHANNELS, ROWS, COLS = 8, 9, 5
+CHANNELS, ROWS, COLS = 10, 9, 5
 ACTION_SIZE = 37 + 37 * 37
 RULE_ID = hashlib.sha256(json.dumps(dict(points=BOARD_37.points, edges=BOARD_37.edges,
     initial=BOARD_37.initial, total=SHEEP_TOTAL, hand=SHEEP_IN_HAND,
-    capture=TIGER_WIN_CAPTURE, first=1, draw=300), sort_keys=True).encode()).hexdigest()
+    capture=TIGER_WIN_CAPTURE, first=1, draw=None, anti_reverse="third_per_piece", clock_seconds=2400), sort_keys=True).encode()).hexdigest()
 
 
 def encode(game):
@@ -22,7 +22,9 @@ def encode(game):
         x[4, r, c] = game.phase == 1
         x[5, r, c] = game.sheep_in_hand / SHEEP_IN_HAND
         x[6, r, c] = game.captured / TIGER_WIN_CAPTURE
-        x[7, r, c] = game.moves / 300
+        x[7, r, c] = game.moves / (game.moves + 300)
+        x[8,r,c] = (game.sheep_previous.get(i,-1)+1) / 37
+        x[9,r,c] = (game.sheep_before_previous.get(i,-1)+1) / 37
     return x
 
 

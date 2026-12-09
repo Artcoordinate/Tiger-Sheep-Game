@@ -234,10 +234,9 @@
   });
 
   /* 14 */
-  test('总步数达到 300 判和棋', function () {
+  test('300手不自动判和棋', function () {
     const r = R.checkEnd(mk({ ply: 300 }));
-    if (!r) return '没有判定结束';
-    if (r.winner !== 0) return '判给了 ' + r.winner;
+    if (r) return '不应自动结束';
     return true;
   });
 

@@ -25,7 +25,7 @@ class CnnTest(unittest.TestCase):
     def test_shapes_holes_and_actions(self):
         g = Game()
         x = encode(g)
-        self.assertEqual(tuple(x.shape), (8,9,5))
+        self.assertEqual(tuple(x.shape), (10,9,5))
         self.assertEqual(float(x[2].sum()), 37)
         self.assertEqual(float(x[0].sum()), 2)
         self.assertEqual(float(x[1].sum()), 8)

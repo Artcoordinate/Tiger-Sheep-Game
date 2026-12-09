@@ -1,0 +1,835 @@
+--- a/app.py
++++ b/app.py
+@@ -8,6 +8,7 @@
+ from werkzeug.exceptions import HTTPException
+ from backend import load_state, dump_state, move_tuple, move_object
+ from core.rules import Game
++from live import LiveGames
+ from engines.adapter import choose, resolve_engine
+ 
+ 
+@@ -17,6 +18,8 @@
+     pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='ai')
+     slots = BoundedSemaphore(4)
+     jobs, lock = {}, Lock()
++    live = LiveGames()
++    app.extensions["live_games"] = live
+ 
+     def body():
+         data = request.get_json()
+@@ -47,9 +50,23 @@
+     @app.post('/api/move')
+     def move():
+         data = body()
+-        g = load_state(data.get('state'))
++        state = data.get('state')
++        if isinstance(state, dict) and state.get('gameId'):
++            return jsonify(state=live.move(state,move_tuple(data.get('move'))))
++        g = load_state(state)
+         g.apply(move_tuple(data.get('move')))
+         return jsonify(state=dump_state(g))
++
++    @app.post('/api/live/new')
++    def new_live(): return jsonify(state=live.new())
++
++    @app.get('/api/live/<key>')
++    def live_state(key): return jsonify(state=live.state(key))
++
++    @app.post('/api/live/<key>/resign')
++    def resign_live(key):
++        from backend import integer
++        return jsonify(state=live.resign(key,integer(body().get('player'),1,2)))
+ 
+     @app.get('/api/cnn/status')
+     def cnn_status():
+@@ -78,7 +95,8 @@
+     @app.post('/api/ai')
+     def ai():
+         data = body()
+-        g = load_state(data.get('state'))
++        state = data.get('state')
++        g = live.snapshot(state) if isinstance(state,dict) and state.get('gameId') else load_state(state)
+         engine = resolve_engine(data.get('engine'))
+         analyze_only = data.get('analyzeOnly', False)
+         if type(analyze_only) is not bool or (analyze_only and engine != 'cnn'):
+--- a/backend.py
++++ b/backend.py
+@@ -21,11 +21,27 @@
+     g.phase = integer(data.get('phase'), 1, 2)
+     g.sheep_in_hand = integer(data.get('inHand'), 0, SHEEP_IN_HAND)
+     g.captured = integer(data.get('captured'), 0, SHEEP_TOTAL)
+-    g.moves = integer(data.get('ply'), 0, 300)
++    g.moves = integer(data.get('ply'), 0, 1000000)
++    previous = data.get('sheepPrevious', {})
++    if not isinstance(previous, dict) or len(previous)>23: raise ValueError('sheepPrevious格式错误')
++    for pos, origin in previous.items():
++        try: index = int(pos)
++        except (ValueError, TypeError): raise ValueError('大臣历史位置错误') from None
++        integer(index,0,36); integer(origin,0,36)
++        if g.board[index]!=2 or origin not in g.spec.adj[index]: raise ValueError('大臣历史与棋盘不符')
++        g.sheep_previous[index] = origin
+     if board.count(1) != 2 or board.count(2) + g.sheep_in_hand + g.captured != SHEEP_TOTAL:
+         raise ValueError('棋子数量不守恒：2 王、23 大臣（含手牌和被吃）')
+     if g.phase != (1 if g.sheep_in_hand else 2):
+         raise ValueError('phase 与 inHand 不一致')
++    older = data.get('sheepBeforePrevious',{})
++    if not isinstance(older,dict) or len(older)>23: raise ValueError('sheepBeforePrevious格式错误')
++    for pos,origin in older.items():
++        try: index=int(pos)
++        except (ValueError,TypeError): raise ValueError('历史位置错误') from None
++        integer(index,0,36);integer(origin,0,36)
++        if index not in g.sheep_previous or origin not in g.spec.adj[g.sheep_previous[index]]: raise ValueError('历史移动连线错误')
++        g.sheep_before_previous[index]=origin
+     g._check_end()
+     return g
+ 
+@@ -53,5 +69,7 @@
+     return dict(board=g.board[:], turn=g.player, phase=g.phase,
+                 inHand=g.sheep_in_hand, captured=g.captured, ply=g.moves,
+                 lastMove=move_object(g.last_move), over=g.is_over(),
+-                winner=g.winner, reason=g.end_reason,
++                winner=g.winner, reason=g.end_reason, win_reason=g.win_reason,
++                sheepPrevious=g.sheep_previous.copy(),sheepBeforePrevious=g.sheep_before_previous.copy(),
++                rule_id="rules-20261209-third-repeat",
+                 legalMoves=[move_object(m) for m in g.legal_moves()])
+--- a/core/rules.py
++++ b/core/rules.py
+@@ -64,6 +64,9 @@
+         self.moves: int = 0               # 已经走了多少步（双方各算一步）
+         self.winner: Optional[int] = None # None=未结束；1=虎胜；2=羊胜；0=和棋
+         self.end_reason: str = ""
++        self.win_reason = ""
++        self.sheep_before_previous = {}
++        self.sheep_previous = {}  # 当前节点 -> 该枚大臣上次移动的起点
+         self.last_move: Optional[Move] = None
+         self.history: List[dict] = []
+ 
+@@ -143,7 +146,7 @@
+             if value != SHEEP:
+                 continue
+             for j in spec.adj[i]:
+-                if self.board[j] == EMPTY:
++                if self.board[j] == EMPTY and not (self.sheep_previous.get(i) == j and self.sheep_before_previous.get(i) == i):
+                     moves.append(("move", i, j))
+         return moves
+ 
+@@ -161,6 +164,9 @@
+             "winner": self.winner,
+             "end_reason": self.end_reason,
+             "last_move": self.last_move,
++            "win_reason": self.win_reason,
++            "sheep_previous": self.sheep_previous.copy(),
++            "sheep_before_previous": self.sheep_before_previous.copy(),
+         }
+ 
+     def _restore(self, snap: dict) -> None:
+@@ -173,6 +179,9 @@
+         self.winner = snap["winner"]
+         self.end_reason = snap["end_reason"]
+         self.last_move = snap["last_move"]
++        self.win_reason = snap["win_reason"]
++        self.sheep_previous = snap["sheep_previous"].copy()
++        self.sheep_before_previous = snap["sheep_before_previous"].copy()
+ 
+     def apply(self, move: Move) -> "Game":
+         """走一步。走法不合法会直接报错，方便测试。"""
+@@ -196,11 +205,18 @@
+             frm, to = move[1], move[2]
+             self.board[frm] = EMPTY
+             self.board[to] = self.player
++            if self.player == SHEEP:
++                earlier = self.sheep_previous.pop(frm, None)
++                self.sheep_before_previous.pop(frm, None)
++                if earlier is not None: self.sheep_before_previous[to] = earlier
++                self.sheep_previous[to] = frm
+ 
+         elif kind == "eat":
+             frm, over, to = move[1], move[2], move[3]
+             self.board[frm] = EMPTY
+             self.board[over] = EMPTY
++            self.sheep_previous.pop(over, None)
++            self.sheep_before_previous.pop(over, None)
+             self.board[to] = TIGER
+             self.captured += 1
+ 
+@@ -213,6 +229,19 @@
+         self._check_end()
+         return self
+ 
++    def declare_timeout(self, player):
++        self._declare_loss(player, 'timeout', '超时')
++
++    def resign(self, player):
++        self._declare_loss(player, 'resign', '认输')
++
++    def _declare_loss(self, player, code, text):
++        if player not in (TIGER, SHEEP): raise ValueError('无效行棋方')
++        if self.is_over(): raise ValueError('棋局已经结束')
++        self.winner = self.other(player)
++        self.win_reason = code
++        self.end_reason = ('王方' if player == TIGER else '大臣方') + text + '，对方获胜'
++
+     def undo(self) -> None:
+         """撤销上一步（D 的搜索里会用到）。"""
+         if not self.history:
+@@ -232,22 +261,19 @@
+         # 1) 虎吃满 11 只羊
+         if self.captured >= TIGER_WIN_CAPTURE:
+             self.winner = TIGER
++            self.win_reason = "capture_11"
+             self.end_reason = "虎累计吃掉 11 只羊，虎胜"
+-            return
+-
+-        # 2) 300 步和棋（双方各走一步算 1 步）
+-        if self.moves >= 300:
+-            self.winner = 0
+-            self.end_reason = "总步数达到 300，和棋"
+             return
+ 
+         # 3) 轮到谁，谁没有合法走法
+         if not self.legal_moves(self.player):
+             if self.player == TIGER:
+                 self.winner = SHEEP
++                self.win_reason = "kings_trapped"
+                 self.end_reason = "虎被围死，无路可走，羊胜"
+             else:
+                 self.winner = TIGER
++                self.win_reason = "white_stalemate"
+                 self.end_reason = "羊无路可走，虎胜"
+             return
+ 
+@@ -280,6 +306,9 @@
+             "winner": self.winner,
+             "end_reason": self.end_reason,
+             "status": self.status_text(),
++            "win_reason": self.win_reason,
++            "sheepPrevious": self.sheep_previous.copy(),
++            "sheepBeforePrevious": self.sheep_before_previous.copy(),
+             "legal_moves": self.legal_moves(),
+         }
+ 
+@@ -300,7 +329,7 @@
+ def _random_game(seed: Optional[int] = None) -> Game:
+     rng = random.Random(seed)
+     g = Game()
+-    while not g.is_over():
++    while not g.is_over() and g.moves < 2000:
+         moves = g.legal_moves()
+         if not moves:
+             break
+--- a/live.py
++++ b/live.py
+@@ -0,0 +1,66 @@
++"""本机单进程对局：后端保存棋局、累计时钟及版本，浏览器不能自行申报超时。"""
++from threading import RLock
++from time import monotonic
++from uuid import uuid4
++from core.rules import Game
++from backend import dump_state, move_object
++
++
++class LiveGames:
++    def __init__(self, now=monotonic, budget=40*60):
++        self.now, self.budget, self.games, self.lock = now, budget, {}, RLock()
++
++    def new(self):
++        with self.lock:
++            # 内存中的本机演示对局；保留100局，满后要求重启或结束旧会话。
++            if len(self.games) >= 100: raise ValueError('会话已满，请重启服务清理旧局')
++            key = uuid4().hex
++            self.games[key] = dict(played=[],game=Game(), remaining={1:self.budget,2:self.budget}, last=self.now(), revision=0)
++            return self.state(key)
++
++    def entry(self,key):
++        if key not in self.games: raise ValueError('棋局不存在，服务可能重启；请重新开始')
++        e = self.games[key]
++        now = self.now()
++        g = e['game']
++        if not g.is_over():
++            e['remaining'][g.player] = max(0, e['remaining'][g.player] - (now-e['last']))
++            if e['remaining'][g.player] <= 0:
++                g.declare_timeout(g.player)
++                e['revision'] += 1
++        e['last'] = now
++        return e
++
++    def state(self,key):
++        with self.lock:
++            e=self.entry(key)
++            return dict(dump_state(e['game']), playedMoves=e['played'][:], gameId=key, revision=e['revision'],
++                clocks={str(p):round(t*1000) for p,t in e['remaining'].items()})
++
++    def snapshot(self,state):
++        with self.lock:
++            e=self.entry(state['gameId'])
++            if state.get('revision') != e['revision']: raise ValueError('局面已更新，请等待同步')
++            return e['game'].copy()
++
++    def move(self,state,move):
++        with self.lock:
++            g=self.snapshot(state)
++            e=self.games[state['gameId']]
++            g.apply(move)
++            e=self.entry(state['gameId'])
++            if e['game'].is_over(): return self.state(state['gameId'])
++            g.history.clear()
++            e['played'].append(move_object(move))
++            e['game']=g
++            e['revision']+=1
++            # apply期间也属于原行棋方耗时，不额外重设last。
++            return self.state(state['gameId'])
++
++    def resign(self,key,player):
++        with self.lock:
++            e=self.entry(key)
++            if not e['game'].is_over():
++                e['game'].resign(player)
++                e['revision']+=1
++            return self.state(key)
+--- a/mod3/data.py
++++ b/mod3/data.py
+@@ -12,11 +12,11 @@
+     """只接受按本版规则走完的对局；结果/轮次错误直接拒绝。"""
+     if record.get('version') != 1:
+         raise ValueError('棋谱version必须为1')
+-    if record.get('rule_id', RULE_ID) != RULE_ID:
++    if record.get('rule_id') not in (None, RULE_ID,'rules-20261209-third-repeat'):
+         raise ValueError('棋谱规则指纹不匹配')
+     moves = record.get('moves')
+-    if not isinstance(moves, list) or not 1 <= len(moves) <= 300:
+-        raise ValueError('训练棋谱须有1..300步')
++    if not isinstance(moves, list) or not 1 <= len(moves) <= 1000000:
++        raise ValueError('训练棋谱须有1..1000000步')
+     g, samples = Game(), []
+     for i, obj in enumerate(moves, 1):
+         try:
+@@ -28,6 +28,10 @@
+             g.apply(move)
+         except (ValueError, AttributeError) as e:
+             raise ValueError(f'第{i}步：{e}') from None
++    if not g.is_over() and record.get('win_reason') in ('timeout','resign'):
++        loser = 2 if record.get('result')=='king_win' else 1 if record.get('result')=='minister_win' else None
++        if loser is None: raise ValueError('超时/认输结果不能是和棋')
++        getattr(g,'declare_timeout' if record['win_reason']=='timeout' else 'resign')(loser)
+     result = {1: 'king_win', 2: 'minister_win', 0: 'draw', None: None}[g.winner]
+     if result is None or result != record.get('result'):
+         raise ValueError('对局未结束或result与实际终局不一致；不接受旧规则棋谱')
+--- a/mod3/features.py
++++ b/mod3/features.py
+@@ -4,11 +4,11 @@
+ from core.board import BOARD_37, SHEEP_TOTAL, SHEEP_IN_HAND
+ from core.rules import TIGER_WIN_CAPTURE
+ 
+-CHANNELS, ROWS, COLS = 8, 9, 5
++CHANNELS, ROWS, COLS = 10, 9, 5
+ ACTION_SIZE = 37 + 37 * 37
+ RULE_ID = hashlib.sha256(json.dumps(dict(points=BOARD_37.points, edges=BOARD_37.edges,
+     initial=BOARD_37.initial, total=SHEEP_TOTAL, hand=SHEEP_IN_HAND,
+-    capture=TIGER_WIN_CAPTURE, first=1, draw=300), sort_keys=True).encode()).hexdigest()
++    capture=TIGER_WIN_CAPTURE, first=1, draw=None, anti_reverse="third_per_piece", clock_seconds=2400), sort_keys=True).encode()).hexdigest()
+ 
+ 
+ def encode(game):
+@@ -22,7 +22,9 @@
+         x[4, r, c] = game.phase == 1
+         x[5, r, c] = game.sheep_in_hand / SHEEP_IN_HAND
+         x[6, r, c] = game.captured / TIGER_WIN_CAPTURE
+-        x[7, r, c] = game.moves / 300
++        x[7, r, c] = game.moves / (game.moves + 300)
++        x[8,r,c] = (game.sheep_previous.get(i,-1)+1) / 37
++        x[9,r,c] = (game.sheep_before_previous.get(i,-1)+1) / 37
+     return x
+ 
+ 
+--- a/mod3/generate.py
++++ b/mod3/generate.py
+@@ -15,6 +15,7 @@
+     for n in range(games):
+         g, moves = Game(), []
+         while not g.is_over():
++            if g.moves >= 2000: raise ValueError("数据生成达到2000步资源保护，未判和/负；请更换种子或增加搜索预算")
+             g.history.clear()
+             if rng.random() < epsilon:
+                 move = rng.choice(g.legal_moves())
+--- a/mod3/sgf.py
++++ b/mod3/sgf.py
+@@ -78,4 +78,4 @@
+             else:
+                 raise ValueError('不是本组P/M/E动作格式：' + token)
+             moves.append(dict(move, side='king' if key == 'B' else 'minister'))
+-    return dict(version=1, result=result, moves=moves, engine=head.get('AN', 'unknown'))
++    return dict(version=1, result=result, moves=moves, engine=head.get('AN', 'unknown'),win_reason=head.get('WR',''),rule_id=head.get('RV') or None)
+--- a/static/js/game.js
++++ b/static/js/game.js
+@@ -56,7 +56,7 @@
+   let humanSide = R.KING;       // 人执哪一方
+   let aiSide = R.MIN;           // 电脑执哪一方
+ 
+-  const ARCHIVE_KEY = 'tiger_sheep_archive_v1_23_capture11';
++  const ARCHIVE_KEY = 'tiger_sheep_archive_rules_20261209';
+   let records = [];             // 当前这一局的着法（棋谱侧栏用）
+   let replayIndex = -1;         // >= 0 表示正在回看第 N 手
+   let archive = loadArchive();  // 已存进 localStorage 的完整对局
+@@ -80,10 +80,13 @@
+   }
+ 
+   /* ---------------------------------------------------------- 状态 */
+-  function newGame() {
++  async function newGame(event) {
+     aiBusy = false;
+     seq++;
+     applyMode();
++    const generation = seq;
++    if(!event && localStorage.getItem('tiger_live_mode')){el.modeSelect.value=localStorage.getItem('tiger_live_mode');applyMode();}
++    localStorage.setItem('tiger_live_mode',mode);
+     records = [];
+     replayIndex = -1;
+ 
+@@ -104,44 +107,29 @@
+       archived: false,
+     };
+ 
+-    // 演示 / 截图入口：
+-    //   index.html#demo  → 选中王，展示跳吃红圈
+-    //   index.html#place → 添子阶段，展示所有可放点位
+-    if (location.hash === '#demo') {
+-      forceHuman();
+-      state.selected = L.tigerStart[0];
+-      state.targets = R.movesOf(state, state.selected);
+-    } else if (location.hash === '#place') {
+-      forceHuman();
+-      state.turn = R.MIN;
+-      state.targets = R.legalMoves(state);
+-    } else if (location.hash === '#aiplay') {
+-      // 演示：人机对局进行中的画面（王先吃一手，大臣补一手）
+-      forceHuman();
+-      const demo = [
+-        { side: 'king', move: { kind: 'eat', from: 8, over: 12, to: 16 } },
+-        { side: 'minister', move: { kind: 'place', from: -1, over: -1, to: 18 } },
+-      ];
+-      for (let i = 0; i < demo.length; i++) {
+-        state.history.push(snapshot());
+-        applyToState(demo[i].move);
+-        records.push({
+-          side: demo[i].side,
+-          kind: demo[i].move.kind,
+-          from: demo[i].move.from,
+-          over: demo[i].move.over,
+-          to: demo[i].move.to,
+-          after: snapshot(),
+-        });
++    aiBusy = true;
++    try {
++      const saved = !event && localStorage.getItem('tiger_active_rules_20261209');
++      let response;
++      if(saved){try{response=await API.request('/api/live/'+saved);}catch(_){}}
++      if(!response) response=await API.request('/api/live/new',{});
++      if(generation!==seq) return;
++      Object.assign(state,response.state);
++      let replay={board:L.initBoard.slice(),turn:R.KING,phase:1,inHand:L.sheepInHand,captured:0,ply:0,sheepPrevious:{},sheepBeforePrevious:{}};
++      for(const obj of response.state.playedMoves||[]){
++        const side=replay.turn===R.KING?'king':'minister';
++        replay=R.applyMove(replay,obj);
++        records.push(Object.assign({},obj,{side,after:JSON.parse(JSON.stringify(replay))}));
+       }
+-    }
+-
++      localStorage.setItem('tiger_active_rules_20261209',state.gameId);
++      aiBusy=false;
++    } catch(error){aiBusy=false;setHint(error.message,true);return;}
+     hideOverlay();
+     setHint(hintForTurn());
+     render();
+     renderRecords();
+     updateArchiveUI();
+-    maybeAI();
++    if(state.over){state.archived=true;finish(state.winner,state.reason);}else maybeAI();
+   }
+ 
+   function applyToState(mv) {
+@@ -153,6 +141,7 @@
+     state.turn = nx.turn;
+     state.ply = nx.ply;
+     state.lastMove = nx.lastMove;
++    state.sheepPrevious = nx.sheepPrevious;state.sheepBeforePrevious=nx.sheepBeforePrevious;
+   }
+ 
+   function snapshot() {
+@@ -164,6 +153,9 @@
+       captured: state.captured,
+       ply: state.ply,
+       lastMove: state.lastMove,
++      sheepPrevious: Object.assign({},state.sheepPrevious||{}),
++      sheepBeforePrevious:Object.assign({},state.sheepBeforePrevious||{}),
++      gameId: state.gameId, revision:state.revision,
+     };
+   }
+ 
+@@ -175,6 +167,7 @@
+     state.captured = prev.captured;
+     state.ply = prev.ply;
+     state.lastMove = prev.lastMove;
++    state.sheepPrevious = prev.sheepPrevious;state.sheepBeforePrevious=prev.sheepBeforePrevious;
+     state.selected = -1;
+     state.targets = [];
+     state.over = false;
+@@ -196,6 +189,7 @@
+   /* ---------------------------------------------------------- 渲染 */
+   function render() {
+     view.setState(state);
++    displayClocks();
+     document.dispatchEvent(new CustomEvent('cnn-position', {detail: snapshot()}));
+ 
+     el.minister.textContent = R.count(state.board, R.MIN);
+@@ -209,7 +203,7 @@
+     el.turnDot.className = 'turn-dot' + (isKing ? ' king' : '');
+     el.turnCard.className = 'turn-card' + (isKing ? ' active-king' : '');
+ 
+-    el.btnUndo.disabled = state.history.length === 0 ||
++    el.btnUndo.disabled = !!state.gameId || state.history.length === 0 ||
+       (aiEnabled && humanSide !== R.RULE.firstPlayer && state.history.length < 2);
+   }
+ 
+@@ -249,6 +243,9 @@
+     state.turn = next.turn;
+     state.ply = next.ply;
+     state.lastMove = next.lastMove;
++    state.sheepPrevious = next.sheepPrevious;state.sheepBeforePrevious=next.sheepBeforePrevious;
++    state.gameId=next.gameId;state.revision=next.revision;state.clocks=next.clocks;
++    state.win_reason=next.win_reason;
+     state.selected = -1;
+     state.targets = [];
+ 
+@@ -317,6 +314,7 @@
+     state.over = true;
+     state.selected = -1;
+     state.targets = [];
++    state.win_reason = state.win_reason || (state.captured>=11 ? 'capture_11' : (winner===R.MIN ? 'kings_trapped' : 'white_stalemate'));
+     state.result = winner === R.KING ? 'king_win'
+       : (winner === R.MIN ? 'minister_win' : 'draw');
+     state.reason = desc;
+@@ -496,11 +494,12 @@
+   function currentGame() {
+     const aiLabel = '电脑（' + engineLabel() + '）';
+     return {
+-      version: 1,
++      version: 1,game_id:state.gameId||null,
+       engine: engineName(),
+       mode: mode,
+       humanSide: aiEnabled ? (humanSide === R.KING ? 'king' : 'minister') : null,
+-      result: state.result || 'draw',
++      result: state.result,
++      win_reason:state.win_reason||'',rule_id:'rules-20261209-third-repeat',loser: state.win_reason==='timeout'||state.win_reason==='resign' ? (state.result==='king_win'?2:1) : null,
+       reason: state.reason || '',
+       date: today(),
+       blackName: aiEnabled && aiSide === R.KING ? aiLabel : '玩家',
+@@ -512,7 +511,7 @@
+   }
+ 
+   function archiveGame() {
+-    if (!records.length || state.archived) return;
++    if (!records.length || state.archived || (state.gameId && archive.some(g=>g.game_id===state.gameId))) return;
+     state.archived = true;
+     archive.push(currentGame());
+     saveArchive();
+@@ -607,7 +606,7 @@
+       const raw = game.moves[i];
+       const mv = { kind: raw.kind, from: raw.from, over: raw.over, to: raw.to };
+       const legal = R.legalMoves(state).some(function (m) { return sameMove(m, mv); });
+-      if (!legal) { failed = i; break; }
++      if (!legal || raw.side !== (state.turn===R.KING?'king':'minister')) { failed = i; break; }
+ 
+       const before = snapshot();
+       applyToState(mv);
+@@ -628,6 +627,8 @@
+       state.reason = res.reason || '';
+     }
+ 
++    if(!res && ['timeout','resign'].includes(game.win_reason)){state.result=game.result;state.reason=game.reason;state.win_reason=game.win_reason;}
++    state.over=true;
+     render();
+     renderRecords();
+     updateArchiveUI();
+@@ -659,12 +660,12 @@
+   if (el.modeSelect) {
+     el.modeSelect.addEventListener('change', function () {
+       if (location.hash) history.replaceState(null, '', location.pathname);
+-      newGame();
++      newGame(true);
+     });
+   }
+ 
+   el.btnUndo.addEventListener('click', function () {
+-    if (aiBusy || !state.history.length) return;
++    if (state.gameId || aiBusy || !state.history.length) return;
+     // 电脑先手的开局一步不可单独撤销，否则退回无法操作的电脑回合。
+     if (aiEnabled && humanSide !== R.RULE.firstPlayer && state.history.length < 2) return;
+ 
+@@ -732,6 +733,40 @@
+     });
+   }
+ 
++  function displayClocks(){
++    const box=document.getElementById('live-clocks');
++    if(!box || !state) return;
++    if(!state.gameId){box.textContent='棋谱只读回放（无计时）';return;}
++    const fmt=ms=>{const v=Math.ceil(ms/1000);return Math.floor(v/60)+':'+String(v%60).padStart(2,'0');};
++    const c=state.clocks||{'1':2400000,'2':2400000};
++    box.textContent='王剩余 '+fmt(c['1'])+' ｜ 大臣剩余 '+fmt(c['2'])+'（后端累计计时）';
++  }
++  setInterval(async function(){
++    if(!state || !state.gameId) return;
++    const key=state.gameId, generation=seq;
++    try{
++      const response=await API.request('/api/live/'+key);
++      if(generation!==seq || state.gameId!==key)return;
++      state.clocks=response.state.clocks;displayClocks();
++      if(response.state.over && !state.over){
++        seq++;aiBusy=false;state.win_reason=response.state.win_reason;
++        state.revision=response.state.revision;
++        finish(response.state.winner,response.state.reason);
++      }
++    }catch(error){setHint(error.message,true);}
++  },1000);
++  const resignButton=document.getElementById('live-resign');
++  if(resignButton) resignButton.addEventListener('click',async function(){
++    if(!state || state.over || !state.gameId)return;
++    const generation=seq;
++    try{
++      const response=await API.request('/api/live/'+state.gameId+'/resign',{player:aiEnabled?humanSide:state.turn});
++      if(generation!==seq)return;
++      seq++;aiBusy=false;state.win_reason=response.state.win_reason;
++      finish(response.state.winner,response.state.reason);
++    }catch(error){setHint(error.message,true);}
++  });
++
+   /* ---------------------------------------------------------- 启动 */
+   newGame();
+ })();
+--- a/static/js/rules_stub.js
++++ b/static/js/rules_stub.js
+@@ -9,7 +9,7 @@
+  *   2. 大臣(羊) 前 15 手只能添子 place，第 15 枚放完自动进入走子阶段
+  *   3. 王走一步；跳吃必须"王 - 大臣 - 空"三点共线、大臣落在正中间、且都是相邻格
+  *   4. 王累计吃掉 11 枚大臣 → 王胜
+- *   5. 总步数达到 300 → 和棋
++ *   5. 无300手和棋；计时和认输由后端判定
+  *   6. 轮到某方却没有合法走法 → 对方胜
+  *
+  * 走法对象统一为：
+@@ -28,7 +28,7 @@
+ 
+   const RULE = {
+     kingWinWhenCaptured: 11,          // 王累计吃掉 11 枚大臣 → 王胜
+-    drawAtPly: 300,                   // 总步数 300 → 和棋
++
+     firstPlayer: L.firstPlayer || KING,
+   };
+ 
+@@ -98,7 +98,7 @@
+       if (board[i] !== MIN) continue;
+       for (let a = 0; a < ADJ[i].length; a++) {
+         const j = ADJ[i][a];
+-        if (board[j] === EMPTY) out.push({ kind: 'move', from: i, over: -1, to: j });
++        if (board[j] === EMPTY && !((st.sheepPrevious || {})[i] === j && (st.sheepBeforePrevious || {})[i] === i)) out.push({ kind: 'move', from: i, over: -1, to: j });
+       }
+     }
+     return out;
+@@ -123,6 +123,8 @@
+     let phase = st.phase;
+     let inHand = st.inHand;
+     let captured = st.captured;
++    const previous = Object.assign({}, st.sheepPrevious || {});
++    const older = Object.assign({},st.sheepBeforePrevious||{});
+ 
+     if (move.kind === 'place') {
+       board[move.to] = MIN;
+@@ -131,10 +133,12 @@
+     } else if (move.kind === 'move') {
+       board[move.to] = board[move.from];
+       board[move.from] = EMPTY;
++      if(st.turn === MIN){const old=previous[move.from];delete previous[move.from];delete older[move.from];if(old!==undefined)older[move.to]=old;previous[move.to]=move.from;}
+     } else if (move.kind === 'eat') {
+       board[move.to] = KING;
+       board[move.from] = EMPTY;
+       board[move.over] = EMPTY;
++      delete previous[move.over];delete older[move.over];
+       captured += 1;
+     } else {
+       throw new Error('未知走法：' + move.kind);
+@@ -142,6 +146,7 @@
+ 
+     return {
+       board: board,
++      sheepPrevious: previous,sheepBeforePrevious: older,
+       phase: phase,
+       inHand: inHand,
+       captured: captured,
+@@ -156,9 +161,6 @@
+   function checkEnd(st) {
+     if (st.captured >= RULE.kingWinWhenCaptured) {
+       return { winner: KING, reason: '王累计吃掉 ' + st.captured + ' 枚大臣，王方获胜。' };
+-    }
+-    if (st.ply >= RULE.drawAtPly) {
+-      return { winner: 0, reason: '双方共走 ' + st.ply + ' 步，达到 ' + RULE.drawAtPly + ' 步上限，判和棋。' };
+     }
+     if (legalMoves(st).length === 0) {
+       return st.turn === KING
+--- a/static/js/sgf.js
++++ b/static/js/sgf.js
+@@ -119,6 +119,8 @@
+       'PW[' + escapeText(g.whiteName || '大臣方') + ']',
+       'RE[' + resultTag(g.result) + ']',
+     ];
++    if (g.win_reason) head.push('WR[' + escapeText(g.win_reason) + ']');
++    if(g.rule_id)head.push('RV['+escapeText(g.rule_id)+']');
+     if (g.engine) head.push('AN[' + escapeText(g.engine) + ']');
+     if (g.mode) head.push('RU[' + escapeText(g.mode) + ']');
+     if (g.reason) head.push('C[' + escapeText(g.reason) + ']');
+@@ -195,6 +197,7 @@
+       size: parseInt(readProp(head, 'SZ') || String(SIZE), 10),
+       date: readProp(head, 'DT'),
+       engine: readProp(head, 'AN'),
++      win_reason:readProp(head,'WR'),rule_id:readProp(head,'RV'),
+       mode: readProp(head, 'RU'),
+       reason: readProp(head, 'C'),
+       result: resultFromTag(readProp(head, 'RE')),
+--- a/templates/index.html
++++ b/templates/index.html
+@@ -40,6 +40,7 @@
+     <p id="cnn-value"></p><ol id="cnn-recommendations"></ol>
+     <small>估值范围 −1 至 +1，视角为当前行棋方；不是经过校准的胜率。推荐概率仅在合法动作间归一化。</small>
+   </section>
++  <p id="live-clocks">正在创建40分钟计时对局…</p><button id="live-resign" type="button">认输</button>
+   <main class="layout">
+ 
+     <section class="board-wrap">
+--- a/templates/test.html
++++ b/templates/test.html
+@@ -234,10 +234,9 @@
+   });
+ 
+   /* 14 */
+-  test('总步数达到 300 判和棋', function () {
++  test('300手不自动判和棋', function () {
+     const r = R.checkEnd(mk({ ply: 300 }));
+-    if (!r) return '没有判定结束';
+-    if (r.winner !== 0) return '判给了 ' + r.winner;
++    if (r) return '不应自动结束';
+     return true;
+   });
+ 
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -63,7 +63,7 @@
+         g = Game()
+         g.moves = 300
+         state = dump_state(g)
+-        self.assertTrue(self.client.post('/api/state', json={'state': state}).json['state']['over'])
++        self.assertFalse(self.client.post('/api/state', json={'state': state}).json['state']['over'])
+         self.assertEqual(self.client.get('/api/state').json['state']['ply'], 0)
+         self.assertEqual(self.client.get('/api/tasks/missing').status_code, 404)
+ 
+--- a/tests/test_cnn.py
++++ b/tests/test_cnn.py
+@@ -25,7 +25,7 @@
+     def test_shapes_holes_and_actions(self):
+         g = Game()
+         x = encode(g)
+-        self.assertEqual(tuple(x.shape), (8,9,5))
++        self.assertEqual(tuple(x.shape), (10,9,5))
+         self.assertEqual(float(x[2].sum()), 37)
+         self.assertEqual(float(x[0].sum()), 2)
+         self.assertEqual(float(x[1].sum()), 8)
+--- a/tests/test_frontend_new_rules.cjs
++++ b/tests/test_frontend_new_rules.cjs
+@@ -0,0 +1,15 @@
++const fs=require('fs'),vm=require('vm'),assert=require('assert');global.window=global;const els={};function el(){return {children:[],appendChild(x){this.children.push(x);}}}global.document={getElementById(id){return els[id]??=el()},createElement:el};
++const root=require('path').join(__dirname,'../');for(const p of ['static/js/board_data.js','static/js/rules_stub.js'])vm.runInThisContext(fs.readFileSync(root+p,'utf8'));
++const html=fs.readFileSync(root+'templates/test.html','utf8');for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInThisContext(m[1]);
++for(const li of els.out.children)if(li.className==='no')console.log(li.children.map(x=>x.textContent));console.log(els.sum.textContent);assert.equal(els.sum.className,'sum ok');
++
++const st={board:BOARD_LAYOUT.initBoard.slice(),turn:1,phase:1,inHand:15,captured:10,ply:0}; assert.equal(RULES.checkEnd(st),null);st.captured=11;assert.equal(RULES.checkEnd(st).winner,1); console.log("Frontend capture10/11 boundary: PASS");
++
++let g={board:BOARD_LAYOUT.initBoard.slice(),turn:2,phase:2,inHand:0,captured:0,ply:30};
++let m=RULES.legalMoves(g)[0],a=m.from,b=m.to;
++g=RULES.applyMove(g,m);g.turn=2;
++assert(RULES.legalMoves(g).some(m=>m.from===b&&m.to===a));
++g=RULES.applyMove(g,{kind:'move',from:b,to:a,over:-1});g.turn=2;
++assert(!RULES.legalMoves(g).some(m=>m.from===a&&m.to===b));
++assert.equal(RULES.checkEnd({board:BOARD_LAYOUT.initBoard.slice(),turn:1,phase:1,inHand:15,captured:0,ply:999}),null);
++console.log('Third per-piece traversal blocked; no 300-ply draw: PASS');
+--- a/tests/test_new_rules.py
++++ b/tests/test_new_rules.py
+@@ -0,0 +1,71 @@
++import sys
++import unittest
++from pathlib import Path
++sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
++from core.rules import Game, SHEEP, TIGER
++from backend import dump_state, load_state
++from live import LiveGames
++
++
++class NewRulesTest(unittest.TestCase):
++    def test_third_traversal_blocked_after_other_piece_moves(self):
++        g=Game();g.phase=2;g.player=SHEEP
++        m=g.legal_moves()[0];a,b=m[1:]
++        g.apply(m);g.player=SHEEP
++        self.assertIn(('move',b,a),g.legal_moves())
++        g.apply(('move',b,a));g.player=SHEEP
++        self.assertNotIn(('move',a,b),g.legal_moves())
++        other=next(m for m in g.legal_moves() if m[1]!=a and m[2]!=b)
++        g.apply(other);g.player=SHEEP
++        self.assertNotIn(('move',a,b),g.legal_moves())
++        with self.assertRaises(ValueError):g.apply(('move',a,b))
++
++    def test_history_undo_copy(self):
++        g=Game();g.phase=2;g.player=SHEEP
++        before=g.sheep_previous.copy()
++        m=g.legal_moves()[0];g.apply(m)
++        self.assertEqual(g.copy().sheep_previous,g.sheep_previous)
++        g.undo();self.assertEqual(g.sheep_previous,before)
++
++    def test_no_draw_after_300(self):
++        g=Game();g.moves=301;g._check_end()
++        self.assertIsNone(g.winner)
++        self.assertFalse(load_state(dump_state(g)).is_over())
++
++    def test_reason_codes(self):
++        g=Game();g.captured=11;g._check_end()
++        self.assertEqual(g.win_reason,'capture_11')
++        for side,code in [(TIGER,'kings_trapped'),(SHEEP,'white_stalemate')]:
++            g=Game();g.board=[SHEEP]*37;g.board[0]=g.board[36]=TIGER
++            g.phase=2;g.player=side;g._check_end()
++            self.assertEqual(g.win_reason,code)
++        g=Game();g.resign(SHEEP)
++        self.assertEqual((g.winner,g.win_reason),(TIGER,'resign'))
++
++    def test_backend_clock_and_timeout(self):
++        now=[0.0]
++        live=LiveGames(now=lambda:now[0],budget=2400)
++        s=live.new();key=s['gameId']
++        now[0]=30
++        g=live.snapshot(s)
++        s=live.move(s,g.legal_moves()[0])
++        self.assertEqual(s['clocks'],{'1':2370000,'2':2400000})
++        now[0]=2430
++        s=live.state(key)
++        self.assertEqual((s['winner'],s['win_reason']),(TIGER,'timeout'))
++        self.assertEqual(s['clocks']['2'],0)
++
++    def test_live_reject_stale_and_client_board_override(self):
++        live=LiveGames(now=lambda:0)
++        s=live.new();s['board']=[0]*37
++        self.assertEqual(live.snapshot(s).board.count(TIGER),2)
++        m=live.snapshot(s).legal_moves()[0]
++        live.move(s,m)
++        with self.assertRaises(ValueError):live.move(s,m)
++
++    def test_live_resign_during_ai_and_keeps_terminal(self):
++        live=LiveGames(now=lambda:0)
++        s=live.new()
++        result=live.resign(s['gameId'],SHEEP)
++        self.assertEqual(result['win_reason'],'resign')
++        self.assertEqual(result['winner'],TIGER)

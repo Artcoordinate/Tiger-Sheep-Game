@@ -119,6 +119,8 @@
       'PW[' + escapeText(g.whiteName || '大臣方') + ']',
       'RE[' + resultTag(g.result) + ']',
     ];
+    if (g.win_reason) head.push('WR[' + escapeText(g.win_reason) + ']');
+    if(g.rule_id)head.push('RV['+escapeText(g.rule_id)+']');
     if (g.engine) head.push('AN[' + escapeText(g.engine) + ']');
     if (g.mode) head.push('RU[' + escapeText(g.mode) + ']');
     if (g.reason) head.push('C[' + escapeText(g.reason) + ']');
@@ -178,10 +180,7 @@
   function parseTree(inner) {
     const text = String(inner || '');
     const firstSemicolon = text.indexOf(';');
-    // 别的工具导出的 SGF 内层常以 ';' 开头（"(;GM[1]...)"），此时头部属性在第二个分号之前。
-    const head = firstSemicolon > 0
-      ? text.slice(0, firstSemicolon)
-      : text.slice(0, text.indexOf(';', 1) >= 0 ? text.indexOf(';', 1) : text.length);
+    const head = firstSemicolon >= 0 ? text.slice(0, firstSemicolon) : text;
 
     const moves = [];
     const re = /;\s*([BW])\s*\[([^\]]*)\]/g;
@@ -198,6 +197,7 @@
       size: parseInt(readProp(head, 'SZ') || String(SIZE), 10),
       date: readProp(head, 'DT'),
       engine: readProp(head, 'AN'),
+      win_reason:readProp(head,'WR'),rule_id:readProp(head,'RV'),
       mode: readProp(head, 'RU'),
       reason: readProp(head, 'C'),
       result: resultFromTag(readProp(head, 'RE')),

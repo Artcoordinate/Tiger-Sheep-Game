@@ -78,4 +78,4 @@ def convert(nodes):
             else:
                 raise ValueError('不是本组P/M/E动作格式：' + token)
             moves.append(dict(move, side='king' if key == 'B' else 'minister'))
-    return dict(version=1, result=result, moves=moves, engine=head.get('AN', 'unknown'))
+    return dict(version=1, result=result, moves=moves, engine=head.get('AN', 'unknown'),win_reason=head.get('WR',''),rule_id=head.get('RV') or None)
