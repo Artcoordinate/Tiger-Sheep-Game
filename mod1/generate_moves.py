@@ -16,7 +16,7 @@
 """
 from __future__ import annotations
 
-from typing import Iterable, List, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from core.rules import SHEEP, TIGER, Game
 from core.board import SHEEP_TOTAL
@@ -27,11 +27,18 @@ MOVE_BASE = 100        # 走子基础分，保证排在添子前面
 
 
 def game_from_state(board: List[int], phase: int, player: int,
-                    remaining_sheep: int) -> Game:
+                    remaining_sheep: int,
+                    sheep_previous: Optional[Dict[int, int]] = None,
+                    sheep_before_previous: Optional[Dict[int, int]] = None,
+                    ) -> Game:
     """用旧的四参数（棋盘数组 + 阶段 + 行棋方 + 手牌）还原一个 Game。
 
     `Game.captured` 不由外部传入，按"23 只羊减去场上与手牌"倒推；
     `moves` 从 0 起算，只用于终局判定与"越快取胜越好"的步数偏好。
+
+    新规则 rules-20261209-third-repeat 给每枚大臣记录了最近两次移动，
+    用来禁止 A→B→A→B。只给棋盘数组时重建不出这两张表，引擎就会把
+    被禁的第三手当成合法走法，所以调用方有历史时必须一并传入。
     """
     board = list(board)
     if len(board) != 37:
@@ -44,6 +51,11 @@ def game_from_state(board: List[int], phase: int, player: int,
     game.sheep_in_hand = remaining_sheep
     game.captured = SHEEP_TOTAL - board.count(SHEEP) - remaining_sheep
     game.moves = 0
+    if sheep_previous:
+        game.sheep_previous = {int(k): int(v) for k, v in sheep_previous.items()}
+    if sheep_before_previous:
+        game.sheep_before_previous = {
+            int(k): int(v) for k, v in sheep_before_previous.items()}
     game._check_end()
     return game
 

@@ -16,9 +16,17 @@ from .rule_based import choose_move
 
 
 def get_best_move(board: List[int], player: int, phase: int,
-                  remaining_sheep: int, depth: int = 3) -> Optional[tuple]:
-    """兼容旧接口：给一个 37 长棋盘，返回当前方的合法走法（或 None）。"""
-    g = game_from_state(board, phase, player, remaining_sheep)
+                  remaining_sheep: int, depth: int = 3,
+                  sheep_previous=None,
+                  sheep_before_previous=None) -> Optional[tuple]:
+    """兼容旧接口：给一个 37 长棋盘，返回当前方的合法走法（或 None）。
+
+    `sheep_previous` / `sheep_before_previous` 是 rules-20261209 的大臣
+    往返记录；手里有完整状态时传入，否则搜索会忽略第三次往返限制。
+    """
+    g = game_from_state(board, phase, player, remaining_sheep,
+                        sheep_previous=sheep_previous,
+                        sheep_before_previous=sheep_before_previous)
     if g.is_over():
         return None
 
