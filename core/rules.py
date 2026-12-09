@@ -64,6 +64,9 @@ class Game:
         self.moves: int = 0               # 已经走了多少步（双方各算一步）
         self.winner: Optional[int] = None # None=未结束；1=虎胜；2=羊胜；0=和棋
         self.end_reason: str = ""
+        self.win_reason = ""
+        self.sheep_before_previous = {}
+        self.sheep_previous = {}  # 当前节点 -> 该枚大臣上次移动的起点
         self.last_move: Optional[Move] = None
         self.history: List[dict] = []
 
@@ -143,7 +146,7 @@ class Game:
             if value != SHEEP:
                 continue
             for j in spec.adj[i]:
-                if self.board[j] == EMPTY:
+                if self.board[j] == EMPTY and not (self.sheep_previous.get(i) == j and self.sheep_before_previous.get(i) == i):
                     moves.append(("move", i, j))
         return moves
 
@@ -161,6 +164,9 @@ class Game:
             "winner": self.winner,
             "end_reason": self.end_reason,
             "last_move": self.last_move,
+            "win_reason": self.win_reason,
+            "sheep_previous": self.sheep_previous.copy(),
+            "sheep_before_previous": self.sheep_before_previous.copy(),
         }
 
     def _restore(self, snap: dict) -> None:
@@ -173,6 +179,9 @@ class Game:
         self.winner = snap["winner"]
         self.end_reason = snap["end_reason"]
         self.last_move = snap["last_move"]
+        self.win_reason = snap["win_reason"]
+        self.sheep_previous = snap["sheep_previous"].copy()
+        self.sheep_before_previous = snap["sheep_before_previous"].copy()
 
     def apply(self, move: Move) -> "Game":
         """走一步。走法不合法会直接报错，方便测试。"""
@@ -196,11 +205,18 @@ class Game:
             frm, to = move[1], move[2]
             self.board[frm] = EMPTY
             self.board[to] = self.player
+            if self.player == SHEEP:
+                earlier = self.sheep_previous.pop(frm, None)
+                self.sheep_before_previous.pop(frm, None)
+                if earlier is not None: self.sheep_before_previous[to] = earlier
+                self.sheep_previous[to] = frm
 
         elif kind == "eat":
             frm, over, to = move[1], move[2], move[3]
             self.board[frm] = EMPTY
             self.board[over] = EMPTY
+            self.sheep_previous.pop(over, None)
+            self.sheep_before_previous.pop(over, None)
             self.board[to] = TIGER
             self.captured += 1
 
@@ -212,6 +228,19 @@ class Game:
         self.player = self.other(self.player)
         self._check_end()
         return self
+
+    def declare_timeout(self, player):
+        self._declare_loss(player, 'timeout', '超时')
+
+    def resign(self, player):
+        self._declare_loss(player, 'resign', '认输')
+
+    def _declare_loss(self, player, code, text):
+        if player not in (TIGER, SHEEP): raise ValueError('无效行棋方')
+        if self.is_over(): raise ValueError('棋局已经结束')
+        self.winner = self.other(player)
+        self.win_reason = code
+        self.end_reason = ('王方' if player == TIGER else '大臣方') + text + '，对方获胜'
 
     def undo(self) -> None:
         """撤销上一步（D 的搜索里会用到）。"""
@@ -232,22 +261,19 @@ class Game:
         # 1) 虎吃满 11 只羊
         if self.captured >= TIGER_WIN_CAPTURE:
             self.winner = TIGER
+            self.win_reason = "capture_11"
             self.end_reason = "虎累计吃掉 11 只羊，虎胜"
-            return
-
-        # 2) 300 步和棋（双方各走一步算 1 步）
-        if self.moves >= 300:
-            self.winner = 0
-            self.end_reason = "总步数达到 300，和棋"
             return
 
         # 3) 轮到谁，谁没有合法走法
         if not self.legal_moves(self.player):
             if self.player == TIGER:
                 self.winner = SHEEP
+                self.win_reason = "kings_trapped"
                 self.end_reason = "虎被围死，无路可走，羊胜"
             else:
                 self.winner = TIGER
+                self.win_reason = "white_stalemate"
                 self.end_reason = "羊无路可走，虎胜"
             return
 
@@ -280,6 +306,9 @@ class Game:
             "winner": self.winner,
             "end_reason": self.end_reason,
             "status": self.status_text(),
+            "win_reason": self.win_reason,
+            "sheepPrevious": self.sheep_previous.copy(),
+            "sheepBeforePrevious": self.sheep_before_previous.copy(),
             "legal_moves": self.legal_moves(),
         }
 
@@ -300,7 +329,7 @@ class Game:
 def _random_game(seed: Optional[int] = None) -> Game:
     rng = random.Random(seed)
     g = Game()
-    while not g.is_over():
+    while not g.is_over() and g.moves < 2000:
         moves = g.legal_moves()
         if not moves:
             break

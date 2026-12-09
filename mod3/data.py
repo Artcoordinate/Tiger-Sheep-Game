@@ -12,11 +12,11 @@ def replay(record):
     """只接受按本版规则走完的对局；结果/轮次错误直接拒绝。"""
     if record.get('version') != 1:
         raise ValueError('棋谱version必须为1')
-    if record.get('rule_id', RULE_ID) != RULE_ID:
+    if record.get('rule_id') not in (None, RULE_ID,'rules-20261209-third-repeat'):
         raise ValueError('棋谱规则指纹不匹配')
     moves = record.get('moves')
-    if not isinstance(moves, list) or not 1 <= len(moves) <= 300:
-        raise ValueError('训练棋谱须有1..300步')
+    if not isinstance(moves, list) or not 1 <= len(moves) <= 1000000:
+        raise ValueError('训练棋谱须有1..1000000步')
     g, samples = Game(), []
     for i, obj in enumerate(moves, 1):
         try:
@@ -28,6 +28,10 @@ def replay(record):
             g.apply(move)
         except (ValueError, AttributeError) as e:
             raise ValueError(f'第{i}步：{e}') from None
+    if not g.is_over() and record.get('win_reason') in ('timeout','resign'):
+        loser = 2 if record.get('result')=='king_win' else 1 if record.get('result')=='minister_win' else None
+        if loser is None: raise ValueError('超时/认输结果不能是和棋')
+        getattr(g,'declare_timeout' if record['win_reason']=='timeout' else 'resign')(loser)
     result = {1: 'king_win', 2: 'minister_win', 0: 'draw', None: None}[g.winner]
     if result is None or result != record.get('result'):
         raise ValueError('对局未结束或result与实际终局不一致；不接受旧规则棋谱')

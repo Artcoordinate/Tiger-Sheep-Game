@@ -9,7 +9,7 @@
  *   2. 大臣(羊) 前 15 手只能添子 place，第 15 枚放完自动进入走子阶段
  *   3. 王走一步；跳吃必须"王 - 大臣 - 空"三点共线、大臣落在正中间、且都是相邻格
  *   4. 王累计吃掉 11 枚大臣 → 王胜
- *   5. 总步数达到 300 → 和棋
+ *   5. 无300手和棋；计时和认输由后端判定
  *   6. 轮到某方却没有合法走法 → 对方胜
  *
  * 走法对象统一为：
@@ -28,7 +28,7 @@
 
   const RULE = {
     kingWinWhenCaptured: 11,          // 王累计吃掉 11 枚大臣 → 王胜
-    drawAtPly: 300,                   // 总步数 300 → 和棋
+
     firstPlayer: L.firstPlayer || KING,
   };
 
@@ -98,7 +98,7 @@
       if (board[i] !== MIN) continue;
       for (let a = 0; a < ADJ[i].length; a++) {
         const j = ADJ[i][a];
-        if (board[j] === EMPTY) out.push({ kind: 'move', from: i, over: -1, to: j });
+        if (board[j] === EMPTY && !((st.sheepPrevious || {})[i] === j && (st.sheepBeforePrevious || {})[i] === i)) out.push({ kind: 'move', from: i, over: -1, to: j });
       }
     }
     return out;
@@ -123,6 +123,8 @@
     let phase = st.phase;
     let inHand = st.inHand;
     let captured = st.captured;
+    const previous = Object.assign({}, st.sheepPrevious || {});
+    const older = Object.assign({},st.sheepBeforePrevious||{});
 
     if (move.kind === 'place') {
       board[move.to] = MIN;
@@ -131,10 +133,12 @@
     } else if (move.kind === 'move') {
       board[move.to] = board[move.from];
       board[move.from] = EMPTY;
+      if(st.turn === MIN){const old=previous[move.from];delete previous[move.from];delete older[move.from];if(old!==undefined)older[move.to]=old;previous[move.to]=move.from;}
     } else if (move.kind === 'eat') {
       board[move.to] = KING;
       board[move.from] = EMPTY;
       board[move.over] = EMPTY;
+      delete previous[move.over];delete older[move.over];
       captured += 1;
     } else {
       throw new Error('未知走法：' + move.kind);
@@ -142,6 +146,7 @@
 
     return {
       board: board,
+      sheepPrevious: previous,sheepBeforePrevious: older,
       phase: phase,
       inHand: inHand,
       captured: captured,
@@ -156,9 +161,6 @@
   function checkEnd(st) {
     if (st.captured >= RULE.kingWinWhenCaptured) {
       return { winner: KING, reason: '王累计吃掉 ' + st.captured + ' 枚大臣，王方获胜。' };
-    }
-    if (st.ply >= RULE.drawAtPly) {
-      return { winner: 0, reason: '双方共走 ' + st.ply + ' 步，达到 ' + RULE.drawAtPly + ' 步上限，判和棋。' };
     }
     if (legalMoves(st).length === 0) {
       return st.turn === KING

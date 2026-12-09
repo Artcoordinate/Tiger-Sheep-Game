@@ -15,6 +15,7 @@ def generate(games, seed, playouts, rollout, epsilon):
     for n in range(games):
         g, moves = Game(), []
         while not g.is_over():
+            if g.moves >= 2000: raise ValueError("数据生成达到2000步资源保护，未判和/负；请更换种子或增加搜索预算")
             g.history.clear()
             if rng.random() < epsilon:
                 move = rng.choice(g.legal_moves())

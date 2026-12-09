@@ -4,205 +4,205 @@
     "seed": 23,
     "train_games": 10,
     "validation_games": 2,
-    "train_positions": 902,
-    "validation_positions": 244,
+    "train_positions": 818,
+    "validation_positions": 388,
     "epochs": 10,
     "value_definition": "expected_result_for_current_player; -1 loss,0 draw,+1 win",
     "probability_warning": "policy probabilities, not calibrated win probabilities",
     "initial_validation": {
-      "loss": 3.6325191259384155,
-      "policy_ce": 2.6324450969696045,
-      "value_mse": 1.000074028968811,
-      "policy_accuracy": 0.08196721225976944,
-      "value_mae": 0.999963104724884
+      "loss": 3.6242679357528687,
+      "policy_ce": 2.6117172241210938,
+      "value_mse": 1.012550711631775,
+      "policy_accuracy": 0.09536082297563553,
+      "value_mae": 1.0000368356704712
     },
-    "best_validation_loss": 2.6830112459138036
+    "best_validation_loss": 2.7004350423812866
   },
   "train_game_ids": [
-    "0aa2beb2763473e3ea2c878c7a598806c114ea3ba84af2c38447d776d11c09e9",
-    "cad93602482e16357bfc196985599331f5274397c64463f09b93c164ea1fe991",
-    "5d7f375e7c42d10fe91f487a71a013581ccfe46618f78fdd2b721ed2cd42b7d3",
-    "24de94eb9852a6e58795bdbff1dc42fde91028daf465b4178e16653fb84368bf",
-    "dc6bae68c44e5833c9f4ab987fd7fd3f5848f682c456e98eb12b894eaf704d4e",
-    "fd722debd3661971cafbf7a68af0b512c283ab4830e58e725a0ae16b42ebbe14",
-    "4b5631b1d57f3d83cf42de60c28a47d8e42ed68ab88aefefe21bc798383e1a39",
-    "2aef0bc4d5db0cdbd872712012f0dfbc2fc8255348f3c851d2336c101336e7a4",
-    "84beb8f52e795c5e83a6209690c80fe63834256f13bb77dbc312997166243eff",
-    "d3e7d7bd3d8b85f12d498c1ddf36b67b6ac50d8de93fec3c0d3fe8d56af95608"
+    "d74b281314ef7642e29d95f959c40d002b5cb57cef522ecfaa2565de85b7028b",
+    "71fc626b431703eaac4f199609abe4a604d60856d693fb6d5600a40dcaf5e5b7",
+    "48e68b073078d2a6f07ce8cb4b43076006e67355cdd7b6b2819b4caec68a1cff",
+    "17a0f0afc2fe3e93d6cd07203d8d978f0443262821aa8f44008e6323b87e0f31",
+    "0ca376107be6be35e09a6b2cfa3633bb2c3955ecaed4661c635bece320727156",
+    "6e2138e1001becd88556248ddf197c04c0d4784859bbe2fbaae193658b8c1f38",
+    "8ffcd19f27893bfe5b9a16427a15880df47a602dedbc95aa894892a4b23dc9e8",
+    "b1010a8a0ffaf99839b2445604809d433a56e6b8d2039e83a4c011fbee37a797",
+    "c9e66480e12c603db282cbb00fb109aef04561adbd71719741d1329cadc3b65d",
+    "69d078f9cd8dbe191a02d2c6932d88acc0ed5774b6815e85401d89636e1a33d6"
   ],
   "validation_game_ids": [
-    "7b0f2e88b1e43321898cba1e546e9d729249ec5be45ffd506182e6275c38ad27",
-    "48f6e38d6100ed25d1654b94c900b94078fe5132480c1dab4bf22fca8d5c4d7b"
+    "f47a01982c1ebaff3da509697f88bc99b3d1d574bc0588650847129dafd1db61",
+    "74251380da5c346c1aee06f7b963187a11112e78f49eeaa60bf2f24fc98e6ce2"
   ],
   "history": [
     {
       "epoch": 1,
       "train": {
-        "loss": 3.437556207180023,
-        "policy_ce": 2.5562379360198975,
-        "value_mse": 0.8813182711601257,
-        "policy_accuracy": 0.17738358676433563,
-        "value_mae": 0.9372598528862
+        "loss": 3.3223915100097656,
+        "policy_ce": 2.5934860706329346,
+        "value_mse": 0.728905439376831,
+        "policy_accuracy": 0.16503667831420898,
+        "value_mae": 0.8511819839477539
       },
       "validation": {
-        "loss": 3.5124970078468323,
-        "policy_ce": 2.6308298110961914,
-        "value_mse": 0.8816671967506409,
-        "policy_accuracy": 0.11885245889425278,
-        "value_mae": 0.9373599886894226
+        "loss": 3.338291883468628,
+        "policy_ce": 2.6111502647399902,
+        "value_mse": 0.7271416187286377,
+        "policy_accuracy": 0.09793814271688461,
+        "value_mae": 0.8501102328300476
       }
     },
     {
       "epoch": 2,
       "train": {
-        "loss": 2.4542090222239494,
-        "policy_ce": 2.443838119506836,
-        "value_mse": 0.010370902717113495,
-        "policy_accuracy": 0.20177383720874786,
-        "value_mae": 0.09928376227617264
+        "loss": 2.4934867452830076,
+        "policy_ce": 2.4748432636260986,
+        "value_mse": 0.01864348165690899,
+        "policy_accuracy": 0.1894865483045578,
+        "value_mae": 0.11677835881710052
       },
       "validation": {
-        "loss": 2.6830112459138036,
-        "policy_ce": 2.6735997200012207,
-        "value_mse": 0.009411525912582874,
-        "policy_accuracy": 0.0901639312505722,
-        "value_mae": 0.09556440263986588
+        "loss": 2.7004350423812866,
+        "policy_ce": 2.683439016342163,
+        "value_mse": 0.016996026039123535,
+        "policy_accuracy": 0.09536082297563553,
+        "value_mae": 0.11335119605064392
       }
     },
     {
       "epoch": 3,
       "train": {
-        "loss": 2.4039795076969313,
-        "policy_ce": 2.4039671421051025,
-        "value_mse": 1.2365591828711331e-05,
-        "policy_accuracy": 0.2228381335735321,
-        "value_mae": 0.0022062098141759634
+        "loss": 2.4280374182335436,
+        "policy_ce": 2.4280331134796143,
+        "value_mse": 4.3047539293183945e-06,
+        "policy_accuracy": 0.2078239619731903,
+        "value_mae": 0.001652918173931539
       },
       "validation": {
-        "loss": 2.6838167253627034,
-        "policy_ce": 2.683804988861084,
-        "value_mse": 1.173650161945261e-05,
-        "policy_accuracy": 0.11885245889425278,
-        "value_mae": 0.0022130697034299374
+        "loss": 2.756932380939361,
+        "policy_ce": 2.7569267749786377,
+        "value_mse": 5.605960723187309e-06,
+        "policy_accuracy": 0.09536082297563553,
+        "value_mae": 0.0017063075210899115
       }
     },
     {
       "epoch": 4,
       "train": {
-        "loss": 2.333127703794318,
-        "policy_ce": 2.333127498626709,
-        "value_mse": 2.051676091241461e-07,
-        "policy_accuracy": 0.23835919797420502,
-        "value_mae": 0.00033037716639228165
+        "loss": 2.389918073931966,
+        "policy_ce": 2.3899176120758057,
+        "value_mse": 4.6185616042748734e-07,
+        "policy_accuracy": 0.22616137564182281,
+        "value_mae": 0.0004226228629704565
       },
       "validation": {
-        "loss": 2.861879573867867,
-        "policy_ce": 2.861879348754883,
-        "value_mse": 2.251129842534283e-07,
-        "policy_accuracy": 0.10245901346206665,
-        "value_mae": 0.00034058387973345816
+        "loss": 2.838625063561693,
+        "policy_ce": 2.8386247158050537,
+        "value_mse": 3.4775663948494184e-07,
+        "policy_accuracy": 0.09536082297563553,
+        "value_mae": 0.00038375204894691706
       }
     },
     {
       "epoch": 5,
       "train": {
-        "loss": 2.307944430830503,
-        "policy_ce": 2.307936191558838,
-        "value_mse": 8.239271664933767e-06,
-        "policy_accuracy": 0.25388026237487793,
-        "value_mae": 0.001531873014755547
+        "loss": 2.3632884322888117,
+        "policy_ce": 2.363288164138794,
+        "value_mse": 2.681500177459384e-07,
+        "policy_accuracy": 0.23105134069919586,
+        "value_mae": 0.0002874931669794023
       },
       "validation": {
-        "loss": 2.8898442071022146,
-        "policy_ce": 2.8898322582244873,
-        "value_mse": 1.1948877727263607e-05,
-        "policy_accuracy": 0.1147540956735611,
-        "value_mae": 0.00199533230625093
+        "loss": 2.836951450558473,
+        "policy_ce": 2.83695125579834,
+        "value_mse": 1.9476013335406606e-07,
+        "policy_accuracy": 0.09278350323438644,
+        "value_mae": 0.0002929374750237912
       }
     },
     {
       "epoch": 6,
       "train": {
-        "loss": 2.296048350408455,
-        "policy_ce": 2.2960398197174072,
-        "value_mse": 8.530691047781147e-06,
-        "policy_accuracy": 0.25388026237487793,
-        "value_mae": 0.0014615466352552176
+        "loss": 2.3251986319392017,
+        "policy_ce": 2.3251895904541016,
+        "value_mse": 9.041485100169666e-06,
+        "policy_accuracy": 0.23105134069919586,
+        "value_mae": 0.0008580825524404645
       },
       "validation": {
-        "loss": 2.896547890223701,
-        "policy_ce": 2.8965349197387695,
-        "value_mse": 1.2970484931429382e-05,
-        "policy_accuracy": 0.12295082211494446,
-        "value_mae": 0.0019958752673119307
+        "loss": 2.933363289909039,
+        "policy_ce": 2.9333596229553223,
+        "value_mse": 3.6669537166744703e-06,
+        "policy_accuracy": 0.09278350323438644,
+        "value_mae": 0.0005581684526987374
       }
     },
     {
       "epoch": 7,
       "train": {
-        "loss": 2.280928945575397,
-        "policy_ce": 2.280927896499634,
-        "value_mse": 1.0490757631487213e-06,
-        "policy_accuracy": 0.25942349433898926,
-        "value_mae": 0.0006037932471372187
+        "loss": 2.3009087978698517,
+        "policy_ce": 2.3008878231048584,
+        "value_mse": 2.0974764993297867e-05,
+        "policy_accuracy": 0.2555012106895447,
+        "value_mae": 0.0012862415751442313
       },
       "validation": {
-        "loss": 3.017538640344924,
-        "policy_ce": 3.0175371170043945,
-        "value_mse": 1.5233405292747193e-06,
-        "policy_accuracy": 0.10245901346206665,
-        "value_mae": 0.0007519753999076784
+        "loss": 3.026928879713523,
+        "policy_ce": 3.0269172191619873,
+        "value_mse": 1.1660551535896957e-05,
+        "policy_accuracy": 0.09536082297563553,
+        "value_mae": 0.0012698119971901178
       }
     },
     {
       "epoch": 8,
       "train": {
-        "loss": 2.28056995429165,
-        "policy_ce": 2.2805676460266113,
-        "value_mse": 2.3082650386641035e-06,
-        "policy_accuracy": 0.25609755516052246,
-        "value_mae": 0.0008644578047096729
+        "loss": 2.2838170593768155,
+        "policy_ce": 2.283790111541748,
+        "value_mse": 2.6947835067403503e-05,
+        "policy_accuracy": 0.26894864439964294,
+        "value_mae": 0.001600500661879778
       },
       "validation": {
-        "loss": 2.98220560886125,
-        "policy_ce": 2.9822022914886475,
-        "value_mse": 3.3173726023960626e-06,
-        "policy_accuracy": 0.10655737668275833,
-        "value_mae": 0.0010904415976256132
+        "loss": 3.0447736937367154,
+        "policy_ce": 3.044748306274414,
+        "value_mse": 2.5387462301296182e-05,
+        "policy_accuracy": 0.09278350323438644,
+        "value_mae": 0.002317408099770546
       }
     },
     {
       "epoch": 9,
       "train": {
-        "loss": 2.271370393496909,
-        "policy_ce": 2.271358013153076,
-        "value_mse": 1.2380343832774088e-05,
-        "policy_accuracy": 0.25942349433898926,
-        "value_mae": 0.0015865323366597295
+        "loss": 2.2669261100236326,
+        "policy_ce": 2.2664239406585693,
+        "value_mse": 0.0005021693650633097,
+        "policy_accuracy": 0.2762836217880249,
+        "value_mae": 0.007847324013710022
       },
       "validation": {
-        "loss": 3.029684547733268,
-        "policy_ce": 3.029667377471924,
-        "value_mse": 1.717026134429034e-05,
-        "policy_accuracy": 0.10245901346206665,
-        "value_mae": 0.002182586584240198
+        "loss": 3.1516945785842836,
+        "policy_ce": 3.1468517780303955,
+        "value_mse": 0.0048428005538880825,
+        "policy_accuracy": 0.09536082297563553,
+        "value_mae": 0.033690519630908966
       }
     },
     {
       "epoch": 10,
       "train": {
-        "loss": 2.259593645739642,
-        "policy_ce": 2.259591817855835,
-        "value_mse": 1.8278838069818448e-06,
-        "policy_accuracy": 0.26607540249824524,
-        "value_mae": 0.0008038324303925037
+        "loss": 2.2388874221511514,
+        "policy_ce": 2.238887071609497,
+        "value_mse": 3.505416543703177e-07,
+        "policy_accuracy": 0.27750611305236816,
+        "value_mae": 0.00026729993987828493
       },
       "validation": {
-        "loss": 3.084272588137992,
-        "policy_ce": 3.084270477294922,
-        "value_mse": 2.110843070113333e-06,
-        "policy_accuracy": 0.13114753365516663,
-        "value_mae": 0.0009029080392792821
+        "loss": 3.13757182446426,
+        "policy_ce": 3.137571334838867,
+        "value_mse": 4.896253926744976e-07,
+        "policy_accuracy": 0.09793814271688461,
+        "value_mae": 0.00037957605673000216
       }
     }
   ]

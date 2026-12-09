@@ -8,6 +8,7 @@ from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from backend import load_state, dump_state, move_tuple, move_object
 from core.rules import Game
+from live import LiveGames
 from engines.adapter import choose, resolve_engine
 
 
@@ -17,6 +18,8 @@ def create_app():
     pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='ai')
     slots = BoundedSemaphore(4)
     jobs, lock = {}, Lock()
+    live = LiveGames()
+    app.extensions["live_games"] = live
 
     def body():
         data = request.get_json()
@@ -47,9 +50,23 @@ def create_app():
     @app.post('/api/move')
     def move():
         data = body()
-        g = load_state(data.get('state'))
+        state = data.get('state')
+        if isinstance(state, dict) and state.get('gameId'):
+            return jsonify(state=live.move(state,move_tuple(data.get('move'))))
+        g = load_state(state)
         g.apply(move_tuple(data.get('move')))
         return jsonify(state=dump_state(g))
+
+    @app.post('/api/live/new')
+    def new_live(): return jsonify(state=live.new())
+
+    @app.get('/api/live/<key>')
+    def live_state(key): return jsonify(state=live.state(key))
+
+    @app.post('/api/live/<key>/resign')
+    def resign_live(key):
+        from backend import integer
+        return jsonify(state=live.resign(key,integer(body().get('player'),1,2)))
 
     @app.get('/api/cnn/status')
     def cnn_status():
@@ -78,7 +95,8 @@ def create_app():
     @app.post('/api/ai')
     def ai():
         data = body()
-        g = load_state(data.get('state'))
+        state = data.get('state')
+        g = live.snapshot(state) if isinstance(state,dict) and state.get('gameId') else load_state(state)
         engine = resolve_engine(data.get('engine'))
         analyze_only = data.get('analyzeOnly', False)
         if type(analyze_only) is not bool or (analyze_only and engine != 'cnn'):

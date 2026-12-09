@@ -56,7 +56,7 @@
   let humanSide = R.KING;       // 人执哪一方
   let aiSide = R.MIN;           // 电脑执哪一方
 
-  const ARCHIVE_KEY = 'tiger_sheep_archive_v1_23_capture11';
+  const ARCHIVE_KEY = 'tiger_sheep_archive_rules_20261209';
   let records = [];             // 当前这一局的着法（棋谱侧栏用）
   let replayIndex = -1;         // >= 0 表示正在回看第 N 手
   let archive = loadArchive();  // 已存进 localStorage 的完整对局
@@ -80,10 +80,13 @@
   }
 
   /* ---------------------------------------------------------- 状态 */
-  function newGame() {
+  async function newGame(event) {
     aiBusy = false;
     seq++;
     applyMode();
+    const generation = seq;
+    if(!event && localStorage.getItem('tiger_live_mode')){el.modeSelect.value=localStorage.getItem('tiger_live_mode');applyMode();}
+    localStorage.setItem('tiger_live_mode',mode);
     records = [];
     replayIndex = -1;
 
@@ -104,44 +107,29 @@
       archived: false,
     };
 
-    // 演示 / 截图入口：
-    //   index.html#demo  → 选中王，展示跳吃红圈
-    //   index.html#place → 添子阶段，展示所有可放点位
-    if (location.hash === '#demo') {
-      forceHuman();
-      state.selected = L.tigerStart[0];
-      state.targets = R.movesOf(state, state.selected);
-    } else if (location.hash === '#place') {
-      forceHuman();
-      state.turn = R.MIN;
-      state.targets = R.legalMoves(state);
-    } else if (location.hash === '#aiplay') {
-      // 演示：人机对局进行中的画面（王先吃一手，大臣补一手）
-      forceHuman();
-      const demo = [
-        { side: 'king', move: { kind: 'eat', from: 8, over: 12, to: 16 } },
-        { side: 'minister', move: { kind: 'place', from: -1, over: -1, to: 18 } },
-      ];
-      for (let i = 0; i < demo.length; i++) {
-        state.history.push(snapshot());
-        applyToState(demo[i].move);
-        records.push({
-          side: demo[i].side,
-          kind: demo[i].move.kind,
-          from: demo[i].move.from,
-          over: demo[i].move.over,
-          to: demo[i].move.to,
-          after: snapshot(),
-        });
+    aiBusy = true;
+    try {
+      const saved = !event && localStorage.getItem('tiger_active_rules_20261209');
+      let response;
+      if(saved){try{response=await API.request('/api/live/'+saved);}catch(_){}}
+      if(!response) response=await API.request('/api/live/new',{});
+      if(generation!==seq) return;
+      Object.assign(state,response.state);
+      let replay={board:L.initBoard.slice(),turn:R.KING,phase:1,inHand:L.sheepInHand,captured:0,ply:0,sheepPrevious:{},sheepBeforePrevious:{}};
+      for(const obj of response.state.playedMoves||[]){
+        const side=replay.turn===R.KING?'king':'minister';
+        replay=R.applyMove(replay,obj);
+        records.push(Object.assign({},obj,{side,after:JSON.parse(JSON.stringify(replay))}));
       }
-    }
-
+      localStorage.setItem('tiger_active_rules_20261209',state.gameId);
+      aiBusy=false;
+    } catch(error){aiBusy=false;setHint(error.message,true);return;}
     hideOverlay();
     setHint(hintForTurn());
     render();
     renderRecords();
     updateArchiveUI();
-    maybeAI();
+    if(state.over){state.archived=true;finish(state.winner,state.reason);}else maybeAI();
   }
 
   function applyToState(mv) {
@@ -153,6 +141,7 @@
     state.turn = nx.turn;
     state.ply = nx.ply;
     state.lastMove = nx.lastMove;
+    state.sheepPrevious = nx.sheepPrevious;state.sheepBeforePrevious=nx.sheepBeforePrevious;
   }
 
   function snapshot() {
@@ -164,6 +153,9 @@
       captured: state.captured,
       ply: state.ply,
       lastMove: state.lastMove,
+      sheepPrevious: Object.assign({},state.sheepPrevious||{}),
+      sheepBeforePrevious:Object.assign({},state.sheepBeforePrevious||{}),
+      gameId: state.gameId, revision:state.revision,
     };
   }
 
@@ -175,6 +167,7 @@
     state.captured = prev.captured;
     state.ply = prev.ply;
     state.lastMove = prev.lastMove;
+    state.sheepPrevious = prev.sheepPrevious;state.sheepBeforePrevious=prev.sheepBeforePrevious;
     state.selected = -1;
     state.targets = [];
     state.over = false;
@@ -196,6 +189,7 @@
   /* ---------------------------------------------------------- 渲染 */
   function render() {
     view.setState(state);
+    displayClocks();
     document.dispatchEvent(new CustomEvent('cnn-position', {detail: snapshot()}));
 
     el.minister.textContent = R.count(state.board, R.MIN);
@@ -209,7 +203,7 @@
     el.turnDot.className = 'turn-dot' + (isKing ? ' king' : '');
     el.turnCard.className = 'turn-card' + (isKing ? ' active-king' : '');
 
-    el.btnUndo.disabled = state.history.length === 0 ||
+    el.btnUndo.disabled = !!state.gameId || state.history.length === 0 ||
       (aiEnabled && humanSide !== R.RULE.firstPlayer && state.history.length < 2);
   }
 
@@ -249,6 +243,9 @@
     state.turn = next.turn;
     state.ply = next.ply;
     state.lastMove = next.lastMove;
+    state.sheepPrevious = next.sheepPrevious;state.sheepBeforePrevious=next.sheepBeforePrevious;
+    state.gameId=next.gameId;state.revision=next.revision;state.clocks=next.clocks;
+    state.win_reason=next.win_reason;
     state.selected = -1;
     state.targets = [];
 
@@ -317,6 +314,7 @@
     state.over = true;
     state.selected = -1;
     state.targets = [];
+    state.win_reason = state.win_reason || (state.captured>=11 ? 'capture_11' : (winner===R.MIN ? 'kings_trapped' : 'white_stalemate'));
     state.result = winner === R.KING ? 'king_win'
       : (winner === R.MIN ? 'minister_win' : 'draw');
     state.reason = desc;
@@ -496,11 +494,12 @@
   function currentGame() {
     const aiLabel = '电脑（' + engineLabel() + '）';
     return {
-      version: 1,
+      version: 1,game_id:state.gameId||null,
       engine: engineName(),
       mode: mode,
       humanSide: aiEnabled ? (humanSide === R.KING ? 'king' : 'minister') : null,
-      result: state.result || 'draw',
+      result: state.result,
+      win_reason:state.win_reason||'',rule_id:'rules-20261209-third-repeat',loser: state.win_reason==='timeout'||state.win_reason==='resign' ? (state.result==='king_win'?2:1) : null,
       reason: state.reason || '',
       date: today(),
       blackName: aiEnabled && aiSide === R.KING ? aiLabel : '玩家',
@@ -512,7 +511,7 @@
   }
 
   function archiveGame() {
-    if (!records.length || state.archived) return;
+    if (!records.length || state.archived || (state.gameId && archive.some(g=>g.game_id===state.gameId))) return;
     state.archived = true;
     archive.push(currentGame());
     saveArchive();
@@ -607,7 +606,7 @@
       const raw = game.moves[i];
       const mv = { kind: raw.kind, from: raw.from, over: raw.over, to: raw.to };
       const legal = R.legalMoves(state).some(function (m) { return sameMove(m, mv); });
-      if (!legal) { failed = i; break; }
+      if (!legal || raw.side !== (state.turn===R.KING?'king':'minister')) { failed = i; break; }
 
       const before = snapshot();
       applyToState(mv);
@@ -628,6 +627,8 @@
       state.reason = res.reason || '';
     }
 
+    if(!res && ['timeout','resign'].includes(game.win_reason)){state.result=game.result;state.reason=game.reason;state.win_reason=game.win_reason;}
+    state.over=true;
     render();
     renderRecords();
     updateArchiveUI();
@@ -659,12 +660,12 @@
   if (el.modeSelect) {
     el.modeSelect.addEventListener('change', function () {
       if (location.hash) history.replaceState(null, '', location.pathname);
-      newGame();
+      newGame(true);
     });
   }
 
   el.btnUndo.addEventListener('click', function () {
-    if (aiBusy || !state.history.length) return;
+    if (state.gameId || aiBusy || !state.history.length) return;
     // 电脑先手的开局一步不可单独撤销，否则退回无法操作的电脑回合。
     if (aiEnabled && humanSide !== R.RULE.firstPlayer && state.history.length < 2) return;
 
@@ -731,6 +732,40 @@
       e.target.value = '';
     });
   }
+
+  function displayClocks(){
+    const box=document.getElementById('live-clocks');
+    if(!box || !state) return;
+    if(!state.gameId){box.textContent='棋谱只读回放（无计时）';return;}
+    const fmt=ms=>{const v=Math.ceil(ms/1000);return Math.floor(v/60)+':'+String(v%60).padStart(2,'0');};
+    const c=state.clocks||{'1':2400000,'2':2400000};
+    box.textContent='王剩余 '+fmt(c['1'])+' ｜ 大臣剩余 '+fmt(c['2'])+'（后端累计计时）';
+  }
+  setInterval(async function(){
+    if(!state || !state.gameId) return;
+    const key=state.gameId, generation=seq;
+    try{
+      const response=await API.request('/api/live/'+key);
+      if(generation!==seq || state.gameId!==key)return;
+      state.clocks=response.state.clocks;displayClocks();
+      if(response.state.over && !state.over){
+        seq++;aiBusy=false;state.win_reason=response.state.win_reason;
+        state.revision=response.state.revision;
+        finish(response.state.winner,response.state.reason);
+      }
+    }catch(error){setHint(error.message,true);}
+  },1000);
+  const resignButton=document.getElementById('live-resign');
+  if(resignButton) resignButton.addEventListener('click',async function(){
+    if(!state || state.over || !state.gameId)return;
+    const generation=seq;
+    try{
+      const response=await API.request('/api/live/'+state.gameId+'/resign',{player:aiEnabled?humanSide:state.turn});
+      if(generation!==seq)return;
+      seq++;aiBusy=false;state.win_reason=response.state.win_reason;
+      finish(response.state.winner,response.state.reason);
+    }catch(error){setHint(error.message,true);}
+  });
 
   /* ---------------------------------------------------------- 启动 */
   newGame();
