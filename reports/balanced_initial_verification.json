@@ -1,0 +1,14 @@
+{
+  "saved_checkpoint_verified": true,
+  "validation_games": 10,
+  "positions_checked": 319,
+  "all_predictions_legal": true,
+  "probabilities_normalized": true,
+  "metrics": {
+    "loss": 2.5248108208179474,
+    "policy_ce": 2.2783024311065674,
+    "value_mse": 0.24650838971138,
+    "policy_accuracy": 0.3228840231895447,
+    "value_mae": 0.3285118043422699
+  }
+}
