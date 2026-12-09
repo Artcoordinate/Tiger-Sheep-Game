@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.rules import EMPTY, SHEEP, TIGER, Game          # noqa: E402
 from engines.adapter import choose                        # noqa: E402
-from mod1.generate_moves import generate_moves            # noqa: E402
+from mod1.generate_moves import game_from_state, generate_moves  # noqa: E402
 from mod1.minimax import get_best_move                    # noqa: E402
 from mod1.rule_based import choose_move, evaluate         # noqa: E402
 from mod2.mcts import choose_move as mcts_choose_move     # noqa: E402
@@ -96,6 +96,44 @@ class EngineTest(unittest.TestCase):
         g = Game()
         move = get_best_move(g.board[:], g.player, g.phase, g.sheep_in_hand, depth=2)
         self.assertIn(move, g.legal_moves())
+
+    def test_state_rebuild_keeps_third_repeat_rule(self):
+        """重建局面要带上大臣往返记录，否则第三次 A→B 会被当成合法走法。"""
+        g = Game()
+        frm = to = None
+        for i, value in enumerate(g.board):
+            if value != SHEEP:
+                continue
+            for j in g.spec.adj[i]:
+                if g.board[j] == EMPTY:
+                    frm, to = i, j
+                    break
+            if frm is not None:
+                break
+        self.assertIsNotNone(frm, "开局应能找到一枚可移动的大臣")
+
+        # 这枚大臣已经走过 to→frm、frm→to，下一次 frm→to 就是第三次往返
+        g.phase = 2
+        g.player = SHEEP
+        # 手牌留 15 只为了 captured=0（<11 不会触发虎胜），这里只关心走子阶段的合法走法
+        g.sheep_in_hand = 15
+        g.sheep_previous[frm] = to
+        g.sheep_before_previous[frm] = frm
+        self.assertNotIn(("move", frm, to), g.legal_moves(SHEEP))
+
+        rebuilt = game_from_state(
+            g.board[:], 2, SHEEP, g.sheep_in_hand,
+            sheep_previous=dict(g.sheep_previous),
+            sheep_before_previous=dict(g.sheep_before_previous),
+        )
+        self.assertNotIn(("move", frm, to), rebuilt.legal_moves(SHEEP))
+
+        move = get_best_move(
+            g.board[:], SHEEP, 2, g.sheep_in_hand, depth=2,
+            sheep_previous=dict(g.sheep_previous),
+            sheep_before_previous=dict(g.sheep_before_previous),
+        )
+        self.assertIn(move, rebuilt.legal_moves(SHEEP))
 
 
 class MctsTest(unittest.TestCase):
