@@ -1,0 +1,30 @@
+{
+  "pr16_head": "16de3f0be4274d8dacdc77b91575f2425be4a451",
+  "base_main": "9d8cd1f4014f5b3e9a6db80b4de181239134d238",
+  "python_tests": 89,
+  "frontend_rule_tests": 16,
+  "real_frontend_http_modes": "passed",
+  "paired_ready": true,
+  "policy_training_round": 4,
+  "search": {
+    "c_puct": 1.5,
+    "cooperative_time_limit": true,
+    "elapsed_seconds": 0.21900000000005093,
+    "requested_simulations": 64,
+    "simulations": 64,
+    "stopped_by_time": false,
+    "time_limit_seconds": 1.0
+  },
+  "value": 0.2644820511341095,
+  "dataset_validation": {
+    "supervised_games": 50,
+    "puct_games": 10,
+    "valid_games": 60
+  },
+  "notes": [
+    "Weights and training code unchanged from PR16",
+    "Cooperative time limit, not hard realtime",
+    "No independent playing-strength claim",
+    "Old frontend_modes harness incompatible with timed games; replaced for acceptance by test_c_hw4_frontend.cjs"
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "base_main": "9d8cd1f4014f5b3e9a6db80b4de181239134d238",
+  "pr16_head": "16de3f0be4274d8dacdc77b91575f2425be4a451",
+  "identical_base_trees": true,
+  "changed_files": 20,
+  "changes": [
+    {
+      "path": "app.py",
+      "change": "modified",
+      "sha256": "680e0b267f6bc1e9d803d7e23a74196dd30d7cd4e9b6033d056f4442f6266c39"
+    },
+    {
+      "path": "docs/实验四_C最终接入与提交.md",
+      "change": "added",
+      "sha256": "e053e5f7b3ef5d6c57e806d751932a8d2080bdb30b78e15069fc04a1c8298b54"
+    },
+    {
+      "path": "live.py",
+      "change": "modified",
+      "sha256": "110807e9a432a1058e5117fbce950d645d1ead2037b40f40426ccdd25d70d29d"
+    },
+    {
+      "path": "mod3/puct.py",
+      "change": "modified",
+      "sha256": "321f7c7bb84337505ca360e2b4b8576830698aed15949809c18e537e710c5c30"
+    },
+    {
+      "path": "mod4/__init__.py",
+      "change": "added",
+      "sha256": "22dd1c95621159a9ed026796d2af02843b49ec3035ae742590d2bea4024f68d1"
+    },
+    {
+      "path": "mod4/inference.py",
+      "change": "added",
+      "sha256": "6abcd7b1527c2fb3be6f0757c05b0b44597db1515348356e918981ffa28bab27"
+    },
+    {
+      "path": "mod4/models.py",
+      "change": "added",
+      "sha256": "5ab3fac2151283cd1edaba4803e88b892708ea6a146c8229500c8f6624648e6f"
+    },
+    {
+      "path": "mod4/validate_selfplay.py",
+      "change": "added",
+      "sha256": "5fcd6eb13adecca313189bba1fc53313baea37cae5158d550d1b5e5c0fa29d0a"
+    },
+    {
+      "path": "README.md",
+      "change": "modified",
+      "sha256": "b0efcf8053a49540d47fa25f1298da6c800ab89462c050554ba67fe0ba5c9c5b"
+    },
+    {
+      "path": "reports/c_hw4_final_integration.json",
+      "change": "added",
+      "sha256": "1a3a5078da3cbb9e7c82fa915e41bd53e365912b1430254c6efa9402a47e8641"
+    },
+    {
+      "path": "reports/c_validation_mixed_balanced_selfplay.json",
+      "change": "added",
+      "sha256": "c75c7999379dbdf4e3d07f9125a9547452ee51790b22e59ecf91f176b24ebd0b"
+    },
+    {
+      "path": "reports/c_validation_selfplay_balanced_50.json",
+      "change": "added",
+      "sha256": "fa792c657867d17ab1bea4887b928c89a6da138fefe1d31addce20b2deb4c6e0"
+    },
+    {
+      "path": "scripts/run_hw4.py",
+      "change": "added",
+      "sha256": "b6bd2a393032e7d3794ee6973b2b9c17234c12cbe7c06a230a20c3a1f4910537"
+    },
+    {
+      "path": "static/js/api.js",
+      "change": "modified",
+      "sha256": "69412870c9e938532d04ed4060c1767c5388d96731be46b40de1f7141746a144"
+    },
+    {
+      "path": "static/js/cnn_panel.js",
+      "change": "modified",
+      "sha256": "91dfb32aacd170487d853228010726a902ce1a4cb78c80d83dab6c619b091abf"
+    },
+    {
+      "path": "static/js/game.js",
+      "change": "modified",
+      "sha256": "405cdd24caa37c6995493b437539b6f82f1277184f02dac47716705e91f42362"
+    },
+    {
+      "path": "templates/index.html",
+      "change": "modified",
+      "sha256": "33b5d8c6bf0ebda82186f692193583388dc88da17626539d20b913671d0a32a5"
+    },
+    {
+      "path": "tests/test_c_hw4_final.py",
+      "change": "added",
+      "sha256": "a872a7f37bd4965060e61f3ad7a97478a8b4c47bba8a32197a37c4f10b8787f3"
+    },
+    {
+      "path": "tests/test_c_hw4_frontend.cjs",
+      "change": "added",
+      "sha256": "5637b119cc1402f1fde76b7a7166ccaad157d35037fe6d8c8cc643acf9cfd8de"
+    },
+    {
+      "path": "启动实验四.cmd",
+      "change": "added",
+      "sha256": "dbcbabc0fad5db871097267eb5472de81de918272039b2eeda80ad5b491783d4"
+    }
+  ],
+  "unchanged_peer_files": [
+    "mod3/policy_net.py",
+    "mod3/value_net.py",
+    "mod3/agents.py",
+    "mod3/alphazero.py",
+    "mod3/selfplay.py",
+    "mod3/train_rl.py",
+    "core/rules.py",
+    "models/policy_rl.pt",
+    "models/value_rl.pt",
+    "models/cnn_demo.pt"
+  ],
+  "remote_modified": false
+}

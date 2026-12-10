@@ -312,6 +312,7 @@
 
   function finish(winner, desc) {
     state.over = true;
+    state.winner = winner;
     state.selected = -1;
     state.targets = [];
     state.win_reason = state.win_reason || (state.captured>=11 ? 'capture_11' : (winner===R.MIN ? 'kings_trapped' : 'white_stalemate'));

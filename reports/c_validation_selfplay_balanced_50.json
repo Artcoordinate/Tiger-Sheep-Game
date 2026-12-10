@@ -1,0 +1,360 @@
+{
+  "file": "selfplay_balanced_50.json",
+  "games": 50,
+  "valid_games": 50,
+  "label_types": {
+    "supervised_next_move": 50
+  },
+  "details": [
+    {
+      "game": 1,
+      "plies": 26,
+      "result": "minister_win",
+      "sha256": "47464127c7483d39caed4faf8ac30bd0460da015b4e7f7954efa634f6b186f03",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 2,
+      "plies": 26,
+      "result": "minister_win",
+      "sha256": "959ef82aca28a66c45e0eb829f686b13e3bc7f696b73758d70abfd4e01104aba",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 3,
+      "plies": 27,
+      "result": "king_win",
+      "sha256": "ff2b318b7730db47cad3d122064c0079323590c6428db22b96ae2029a4c5fc6a",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 4,
+      "plies": 26,
+      "result": "minister_win",
+      "sha256": "6261b341784cdc14b34bb25f25397dd3a221c58b9148f44f50e3de6999fa31df",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 5,
+      "plies": 28,
+      "result": "minister_win",
+      "sha256": "1e4f05fc5d5cae07f03d9cae67efe31eee21078cd70bb52bcc57204828d47139",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 6,
+      "plies": 30,
+      "result": "minister_win",
+      "sha256": "201bd7ab45ec5e2d58aebe6cd325e312c729165706c019685974cbb477c3ac69",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 7,
+      "plies": 30,
+      "result": "minister_win",
+      "sha256": "2c2f065c34ddea673a2cc10e8100feed8178aebdf2330ed5cf40b3d2bf4a6fe1",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 8,
+      "plies": 28,
+      "result": "minister_win",
+      "sha256": "2f42a58e26f4b34274070f6976e6fe87cf8a43c0d4d009e1374c8bc5740cd518",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 9,
+      "plies": 26,
+      "result": "minister_win",
+      "sha256": "1a7ce4818b197d0844790071574cd3f82c6a78ed8c23877100bb323ab08342bc",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 10,
+      "plies": 28,
+      "result": "minister_win",
+      "sha256": "5fe120175f47ff25c7cf70822a201a1c529e0d40615f839ffcd4ac2c7fbe477d",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 11,
+      "plies": 22,
+      "result": "minister_win",
+      "sha256": "f0fd5c2a4bfee92cc1cf6f5241177e86560d011589f8f979fe04f5c928b6909a",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 12,
+      "plies": 30,
+      "result": "minister_win",
+      "sha256": "c5f3687be1083df4bd2424fe0f144c4ec248ddc749538058dc292893faf3d8db",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 13,
+      "plies": 36,
+      "result": "minister_win",
+      "sha256": "b952b8a8d1044d3a5655d806fbb117875f38d53458a0f884859d3234c61bfbe9",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 14,
+      "plies": 38,
+      "result": "minister_win",
+      "sha256": "c1e804f61993445b865b2e09a531c065ea7283b777445d950cd48dea28c57c34",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 15,
+      "plies": 30,
+      "result": "minister_win",
+      "sha256": "2f2a80bf6150d35d1ab318764ed674339c1cd9537823343d66e117d3c369386a",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 16,
+      "plies": 32,
+      "result": "minister_win",
+      "sha256": "b9773c51f0cff8b8d2c8ec95e1b1f21bc6c7a088145934a16b6ad1088b1a8335",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 17,
+      "plies": 24,
+      "result": "minister_win",
+      "sha256": "ab0c5d0bb78abb822bb279de2fdd002ee34da71da5b59da2e87b70e9b28b3e00",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 18,
+      "plies": 36,
+      "result": "minister_win",
+      "sha256": "bdfcfbe1b48f9f05eebf1988788f5f2455ba94cf1c861c45614fa8adfa5bb392",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 19,
+      "plies": 32,
+      "result": "minister_win",
+      "sha256": "a0b1d66f27132eed330e01762e7000df1998a673d5426e96391fa537b6913d90",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 20,
+      "plies": 32,
+      "result": "minister_win",
+      "sha256": "4851a9475fee16f9c03ab9bb951d5fd6c93c599add8c0acb7adae2d4e1fe5840",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 21,
+      "plies": 32,
+      "result": "minister_win",
+      "sha256": "15783b85f5071564ddab7eb2ccd1cd62b3bbe82dd1a92c395e5429462245d0ed",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 22,
+      "plies": 28,
+      "result": "minister_win",
+      "sha256": "4ffb9f46260ce47b999dff1840c7f7bac2a4f0b1468787fc14ec632ccb28b12f",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 23,
+      "plies": 30,
+      "result": "minister_win",
+      "sha256": "83447d04d08de5adb6cf82b2ee4cbd4b2bfd47fde7db150641860ee29ef707f1",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 24,
+      "plies": 28,
+      "result": "minister_win",
+      "sha256": "efcd947f0933b180d8179010b7ee8c72f4e938dd6764d019c2e36d9084ace67a",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 25,
+      "plies": 30,
+      "result": "minister_win",
+      "sha256": "d8f7f8ddfced4b486623b8e7e9da000dae16a58fe69036cf75da0ffecd64903d",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 26,
+      "plies": 22,
+      "result": "minister_win",
+      "sha256": "1b117f26c147aaf47631b15a3d2ea46b2095aa8b6a9565720444f6379998130b",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 27,
+      "plies": 35,
+      "result": "king_win",
+      "sha256": "56fc04269dad4d39b3538683534f253263fa4a199021975e4aed2b085bbb8ea0",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 28,
+      "plies": 29,
+      "result": "king_win",
+      "sha256": "e1de8b8ff52faf18e2ec652f7a8f53541c40bf941dd0521e6e0c57e275a97517",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 29,
+      "plies": 31,
+      "result": "king_win",
+      "sha256": "5e943f6633d3fd0875aaeb6a37e2e7bf20bd3ddb09f039506f11064f2794cb96",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 30,
+      "plies": 27,
+      "result": "king_win",
+      "sha256": "40319d8180c4418bee41f69b43f6716d740e5518fb44d6a7d41342b18a1f38f0",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 31,
+      "plies": 77,
+      "result": "king_win",
+      "sha256": "196d33814cad3bfd367b6c801276a9ac8fed660f36b70187aab337e959878d3f",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 32,
+      "plies": 27,
+      "result": "king_win",
+      "sha256": "a9511984c5ddbf1567dfd72b10b4287156a60682cc34bc9b3472f69d68d909b3",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 33,
+      "plies": 27,
+      "result": "king_win",
+      "sha256": "cf834f861a06444338af94dd2bee8896e6c981c0880cb68ba43eca010c662a6c",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 34,
+      "plies": 27,
+      "result": "king_win",
+      "sha256": "b41100c314946f2a3229514f1edca99198f504d8ba8c4c36eef7ce405ec05330",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 35,
+      "plies": 31,
+      "result": "king_win",
+      "sha256": "8299d08c7adc7b444a58471bfb805ed7825617fd6460a7497e163264db6b3bd7",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 36,
+      "plies": 27,
+      "result": "king_win",
+      "sha256": "eeec1261e9533a33fb1ace9b00f85b1a0aedd1432322762500673b1a3e0d8b0b",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 37,
+      "plies": 35,
+      "result": "king_win",
+      "sha256": "a330de7018d5ed72f491cb1824b33a951a29fb88640574883968f28abdc785bc",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 38,
+      "plies": 23,
+      "result": "king_win",
+      "sha256": "b6cb8558bb42d09e738fe94e2c20067d4a7152481f7b71d843fbba6d9db0b536",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 39,
+      "plies": 31,
+      "result": "king_win",
+      "sha256": "bcf41c480f3b2edf45feba3e487b8edd92f64ca61b923152e636797074770b33",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 40,
+      "plies": 29,
+      "result": "king_win",
+      "sha256": "473c2e2678ab13caff1dc86104e056f3eee3cea448cc5674170673574f4d5874",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 41,
+      "plies": 27,
+      "result": "king_win",
+      "sha256": "3ce732b3d52d3bb9e484e4442857246f70ff7c35752646081a323484c1a0e557",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 42,
+      "plies": 27,
+      "result": "king_win",
+      "sha256": "b9ddbf35884e523c1ff15fe083073cc4a1c54d54cf1932b72b5f805896809f08",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 43,
+      "plies": 29,
+      "result": "king_win",
+      "sha256": "1ea9025be8096eedc837348341361ae5dcb9d3c481cca6ea9cb568770848f997",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 44,
+      "plies": 195,
+      "result": "king_win",
+      "sha256": "375e118ebbc5f834b5dd42936006118127dd3eeb296f3239619fbeeaf598e8d2",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 45,
+      "plies": 45,
+      "result": "king_win",
+      "sha256": "b19a8aff151700df142563923637a12ac0aebcc17d050d0e1311aff9d8b3ec3e",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 46,
+      "plies": 31,
+      "result": "king_win",
+      "sha256": "b97b761cab110da5bf7e3aba77dcb4773d4fb57c1105301fb7edfaa8fea0c36e",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 47,
+      "plies": 27,
+      "result": "king_win",
+      "sha256": "c0df96d1831f0fa110b9734dde22b1a4b65074c3773b6e7d29d22d663cdad6a1",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 48,
+      "plies": 49,
+      "result": "king_win",
+      "sha256": "4b9220f973473eb415e2a62368da3944c66da9218f94fc0d895c00e31da53ef9",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 49,
+      "plies": 211,
+      "result": "king_win",
+      "sha256": "72bcdd9e87671f1a97df5fc9ca97753d6cffcf36f42853711a34c1554e1d2e04",
+      "label_type": "supervised_next_move"
+    },
+    {
+      "game": 50,
+      "plies": 23,
+      "result": "king_win",
+      "sha256": "8a27cd887654744e5dcd2a1b2dccb1687affb39692368424ad82d1cb536aa444",
+      "label_type": "supervised_next_move"
+    }
+  ]
+}

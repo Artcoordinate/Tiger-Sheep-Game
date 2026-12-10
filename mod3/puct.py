@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import random
+import time
 from typing import Callable, Dict, Optional, Tuple
 
 from core.rules import Game
@@ -65,6 +66,7 @@ def _normalized_priors(game: Game, policy_fn: PolicyFn) -> Dict[Tuple, float]:
     priors = {}
     for move in moves:
         value = float(raw.get(move, 0.0))
+        if not math.isfinite(value):raise ValueError('策略先验必须为有限数')
         priors[move] = value if value > 0 else 0.0
     total = sum(priors.values())
     if total <= 0:
@@ -144,6 +146,7 @@ def _simulate(root: Node, policy_fn: PolicyFn, value_fn: ValueFn, c_puct: float,
             value = 0.0              # 所有走法都会重复：只能按和棋估值
         else:
             value = float(value_fn(node.game))
+            if not math.isfinite(value):raise ValueError('价值预测必须为有限数')
             value = max(-1.0, min(1.0, value))
             _expand(node, policy_fn)
 
@@ -164,6 +167,8 @@ def choose(game: Game,
            root_noise: float = 0.0,
            noise_alpha: float = 0.3,
            avoid_repetition: bool = True,
+           time_limit: Optional[float] = None,
+           stats: Optional[dict] = None,
            ) -> Tuple[Optional[Tuple], Dict[Tuple, float]]:
     """对当前局面做一次 PUCT 搜索。
 
@@ -172,6 +177,13 @@ def choose(game: Game,
     root_noise > 0 时在根节点按 Dirichlet(noise_alpha) 混合先验（自对弈探索用）。
     avoid_repetition=True 时，把“走回本局出现过的局面”的分支直接剪掉。
     """
+    if type(simulations) is not int or simulations<1:raise ValueError('simulations必须为正整数')
+    if not math.isfinite(c_puct) or c_puct<=0:raise ValueError('c_puct必须为有限正数')
+    if not math.isfinite(temperature) or temperature<0:raise ValueError('temperature必须为有限非负数')
+    if time_limit is not None and (not math.isfinite(time_limit) or time_limit<=0):
+        raise ValueError('time_limit必须为有限正数')
+    started=time.monotonic()
+    if stats is not None:stats.update(simulations=0,elapsed_seconds=0.0,stopped_by_time=False)
     moves = game.legal_moves()
     if not moves:
         return None, {}
@@ -184,8 +196,14 @@ def choose(game: Game,
         total_noise = sum(noise) or 1.0
         for (_, child), n in zip(root.children.items(), noise):
             child.prior = (1.0 - root_noise) * child.prior + root_noise * (n / total_noise)
-    for _ in range(max(1, int(simulations))):
+    completed=0
+    for _ in range(simulations):
+        if time_limit is not None and time.monotonic()-started>=time_limit:break
         _simulate(root, policy_fn, value_fn, c_puct, avoid_repetition)
+        completed+=1
+    if stats is not None:
+        stats.update(simulations=completed,elapsed_seconds=time.monotonic()-started,
+                     stopped_by_time=time_limit is not None and completed<simulations)
 
     total = sum(child.visits for child in root.children.values())
     if total <= 0:

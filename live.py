@@ -50,7 +50,9 @@ class LiveGames:
             g.apply(move)
             e=self.entry(state['gameId'])
             if e['game'].is_over(): return self.state(state['gameId'])
-            g.history.clear()
+            # D's repetition pruning reads the last 64 authoritative snapshots.
+            # UI undo remains disabled; do not discard search-relevant real history.
+            g.history = g.history[-64:]
             e['played'].append(move_object(move))
             e['game']=g
             e['revision']+=1
