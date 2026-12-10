@@ -19,21 +19,28 @@
     const version = revision, snapshot = JSON.parse(JSON.stringify(current));
     busy = true;
     button.disabled = true;
-    status.textContent = 'CNN正在分析…';
+    const selector = document.getElementById('engine-select');
+    const engine = selector && selector.value === 'alphazero' ? 'alphazero' : 'cnn';
+    status.textContent = engine === 'alphazero' ? '实验四双网络正在搜索…' : 'CNN正在分析…';
     try {
-      const job = await API.request('/api/ai', {state:snapshot,engine:'cnn',analyzeOnly:true});
+      const job = await API.request('/api/ai', {state:snapshot,engine:engine,analyzeOnly:true});
       const start = Date.now();
       let result;
       do {
         if (version !== revision) return;
         result = await API.request('/api/tasks/' + job.taskId);
         if (result.status === 'done') break;
+        if (result.status === 'failed' || result.status === 'stale') throw new Error(result.error || '分析失败');
         await new Promise(resolve => setTimeout(resolve,150));
       } while (Date.now() - start < 60000);
       if (version !== revision) return;
       if (result.status !== 'done') throw new Error('分析超时');
       const info = result.analysis;
-      status.textContent = info.model + (info.metadata.demo ? ' · 演示模型，数据较少，棋力未经充分评估' : ' · 已训练模型');
+      status.textContent = info.model + (info.metadata.initialization_only ? ' · 初始模型，尚非实验四正式双网络' :
+        info.metadata.demo ? ' · 演示模型，棋力未经充分评估' : ' · 已加载模型，棋力待评测');
+      if (info.search) status.textContent += ' · ' + info.search.simulations + '次模拟，' +
+        info.search.elapsed_seconds.toFixed(3) + '秒；概率为' +
+        (info.probability_kind === 'search_visit_fraction' ? '搜索访问比例' : '预算耗尽时的网络先验');
       value.textContent = info.value === null ? '终局，无可推荐动作。' :
         '当前行棋方（' + (info.turn === 1 ? '王' : '大臣') + '）估值：' + info.value.toFixed(3);
       list.textContent = '';

@@ -28,15 +28,15 @@
         <select id="engine-select">
           <option value="rule_based">Alpha-Beta</option>
           <option value="mcts">MCTS</option>
-        <option value="cnn" selected>CNN（实验三）</option>
-        <option value="alphazero">AlphaZero（实验四）</option>
+        <option value="cnn">CNN（实验三）</option>
+        <option value="alphazero" selected>AlphaZero（实验四）</option>
         </select>
       </div>
     </div>
   </header>
 
   <section class="cnn-panel" aria-label="CNN局面分析">
-    <div><b>实验三 · CNN策略与价值预测</b> <button id="cnn-analyze" type="button">分析当前局面</button></div>
+    <div><b>策略/价值与实验四搜索分析</b> <button id="cnn-analyze" type="button">分析当前局面</button></div>
     <p id="cnn-status">点击分析查看合法动作概率与估值。首次加载模型可能稍慢。</p>
     <p id="cnn-value"></p><ol id="cnn-recommendations"></ol>
     <small>估值范围 −1 至 +1，视角为当前行棋方；不是经过校准的胜率。推荐概率仅在合法动作间归一化。</small>

@@ -18,6 +18,9 @@ window.API = {
     while (Date.now() - start < 60000) {
       const result = await this.request('/api/tasks/' + job.taskId);
       if (result.status === 'done') return result.move;
+      if (result.status === 'failed' || result.status === 'stale') {
+        throw new Error(result.error || 'AI任务失败，请检查模型和服务日志');
+      }
       await new Promise(resolve => setTimeout(resolve, 150));
     }
     throw new Error('AI 等待超时，请重新开始；后台线程可能仍在计算');
