@@ -1,0 +1,96 @@
+{
+  "metadata": {
+    "round": 0,
+    "seed": 2026,
+    "games": 50,
+    "train_positions": 1567,
+    "validation_positions": 310,
+    "epochs": 6,
+    "lr": 0.001,
+    "batch_size": 64,
+    "input": "selfplay_balanced_50.json",
+    "policy_init": "models/cnn_demo.pt"
+  },
+  "policy_history": [
+    {
+      "epoch": 1,
+      "train_policy_ce": 6.798230015402321,
+      "policy_ce": 5.57344913482666,
+      "policy_accuracy": 0.05483870953321457
+    },
+    {
+      "epoch": 2,
+      "train_policy_ce": 5.109347284106441,
+      "policy_ce": 4.804184913635254,
+      "policy_accuracy": 0.06451612710952759
+    },
+    {
+      "epoch": 3,
+      "train_policy_ce": 4.420844336109855,
+      "policy_ce": 4.495399475097656,
+      "policy_accuracy": 0.06451612710952759
+    },
+    {
+      "epoch": 4,
+      "train_policy_ce": 4.1214441139377,
+      "policy_ce": 4.397724151611328,
+      "policy_accuracy": 0.10322580486536026
+    },
+    {
+      "epoch": 5,
+      "train_policy_ce": 3.9563508712340103,
+      "policy_ce": 4.306686878204346,
+      "policy_accuracy": 0.13548387587070465
+    },
+    {
+      "epoch": 6,
+      "train_policy_ce": 3.7781239660515022,
+      "policy_ce": 4.240951061248779,
+      "policy_accuracy": 0.13225805759429932
+    }
+  ],
+  "value_history": [
+    {
+      "epoch": 1,
+      "train_value_ce": 0.7336577906985913,
+      "value_ce": 0.6228729486465454,
+      "value_accuracy": 0.6290322542190552,
+      "value_mae": 0.9024221301078796
+    },
+    {
+      "epoch": 2,
+      "train_value_ce": 0.4754028830013993,
+      "value_ce": 0.5255886316299438,
+      "value_accuracy": 0.7483870983123779,
+      "value_mae": 0.5952746868133545
+    },
+    {
+      "epoch": 3,
+      "train_value_ce": 0.31890431478210673,
+      "value_ce": 0.5053198337554932,
+      "value_accuracy": 0.7161290049552917,
+      "value_mae": 0.5798617601394653
+    },
+    {
+      "epoch": 4,
+      "train_value_ce": 0.306696781961113,
+      "value_ce": 0.526549220085144,
+      "value_accuracy": 0.7225806713104248,
+      "value_mae": 0.5820300579071045
+    },
+    {
+      "epoch": 5,
+      "train_value_ce": 0.2973176456783407,
+      "value_ce": 0.437600314617157,
+      "value_accuracy": 0.7903226017951965,
+      "value_mae": 0.49016329646110535
+    },
+    {
+      "epoch": 6,
+      "train_value_ce": 0.27177386912062584,
+      "value_ce": 0.4152589440345764,
+      "value_accuracy": 0.7903226017951965,
+      "value_mae": 0.49044737219810486
+    }
+  ]
+}

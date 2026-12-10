@@ -53,15 +53,25 @@ def play_one_game(policy_fn: Callable, value_fn: Callable,
                   c_puct: float = DEFAULT_C_PUCT,
                   rng: Optional[random.Random] = None,
                   max_plies: int = 2000,
-                  temperature: float = 1.0) -> dict:
-    """跑一局自对弈，返回 {moves, positions, result, reason, winner}。"""
+                  temperature: float = 1.0,
+                  temp_moves: Optional[int] = None,
+                  root_noise: float = 0.0) -> dict:
+    """跑一局自对弈，返回 {moves, positions, result, reason, winner}。
+
+    temp_moves：前 N 手用 temperature 采样（探索），之后改走访问次数最多的（greedy）。
+    root_noise：根节点 Dirichlet 噪声强度，0 表示不加。
+    """
     game = Game()
     moves, positions = [], []
+    truncated = False
     while not game.is_over():
         if len(moves) >= max_plies:
-            raise ValueError(f"自对弈超过 {max_plies} 手，请增大搜索预算或换种子")
+            truncated = True
+            break
+        explore = temp_moves is None or len(moves) < temp_moves
         move, distribution = choose(game, policy_fn, value_fn, simulations=simulations,
-                                    c_puct=c_puct, temperature=temperature, rng=rng)
+                                    c_puct=c_puct, temperature=temperature if explore else 0.0,
+                                    rng=rng, root_noise=root_noise)
         if move is None:
             break
         positions.append(position_of(game, distribution))
@@ -69,23 +79,32 @@ def play_one_game(policy_fn: Callable, value_fn: Callable,
         game.apply(move)
 
     for record in positions:
-        if game.winner in (0, None):
+        if truncated or game.winner in (0, None):
             value = 0.0
         else:
             value = 1.0 if game.winner == record["turn"] else -1.0
         record["z"] = value
-    return {"moves": moves, "positions": positions, "winner": game.winner,
-            "result": {0: "draw", 1: "king_win", 2: "minister_win"}[game.winner],
-            "reason": game.end_reason}
+    winner = game.winner
+    return {"moves": moves, "positions": positions, "truncated": truncated,
+            "winner": None if truncated else winner,
+            "result": "draw" if truncated else {0: "draw", 1: "king_win", 2: "minister_win"}[winner],
+            "reason": (f"达到 {max_plies} 手上限" if truncated else game.end_reason)}
 
 
-def network_policy_value(model_path: Optional[str] = None):
-    """用当前 CNN 检查点提供先验与估值；返回 (policy_fn, value_fn)。
+def network_policy_value(model_path: Optional[str] = None,
+                         policy_path: Optional[str] = None,
+                         value_path: Optional[str] = None):
+    """用网络提供先验与估值；返回 (policy_fn, value_fn)。
 
-    同一次扩展会连续要一次估值和一次先验，所以按局面做缓存，
-    避免同一个局面跑两遍网络。
+    两种用法：
+    - 传 policy_path + value_path：实验四训练出的两个网络；
+    - 只传 model_path / 不传：作业三的单网络检查点（cnn_demo.pt）。
     """
     import os
+
+    if policy_path and value_path:
+        from mod3.agents import load_agent
+        return load_agent(policy_path, value_path)
 
     from mod3.inference import predict
 
@@ -128,26 +147,38 @@ def network_policy_value(model_path: Optional[str] = None):
 
 def generate(games: int, simulations: int, c_puct: float, seed: int,
              use_network: bool, model_path: Optional[str] = None,
-             temperature: float = 1.0) -> List[dict]:
+             temperature: float = 1.0, policy_model: Optional[str] = None,
+             value_model: Optional[str] = None, root_noise: float = 0.0,
+             temp_moves: Optional[int] = None, max_plies: int = 200) -> List[dict]:
     rng = random.Random(seed)
     if use_network:
-        policy_fn, value_fn = network_policy_value(model_path)
-        source = "puct_network"
+        policy_fn, value_fn = network_policy_value(model_path, policy_model, value_model)
+        source = "puct_network" if not (policy_model and value_model) else "puct_twonet"
     else:
         policy_fn, value_fn = uniform_policy, zero_value
         source = "puct_uniform"
 
     records = []
-    for index in range(games):
+    attempts = 0
+    while len(records) < games:
+        attempts += 1
+        if attempts > games * 8:
+            raise RuntimeError("自对弈反复超时，无法产生足够的胜负局，请提高 --max-plies 或换 --seed")
         started = time.time()
         game = play_one_game(policy_fn, value_fn, simulations=simulations,
-                             c_puct=c_puct, rng=rng, temperature=temperature)
+                             c_puct=c_puct, rng=rng, temperature=temperature,
+                             temp_moves=temp_moves, root_noise=root_noise,
+                             max_plies=max_plies)
+        if game["truncated"]:
+            print(f"  跳过一局（超过 {max_plies} 手仍未分胜负），重下 ...", flush=True)
+            continue
         records.append(dict(version=1, rule_id=RULE_ID, engine="puct", mode="selfplay",
                             result=game["result"], reason=game["reason"],
                             moves=game["moves"], positions=game["positions"],
                             source=source, seed=seed, simulations=simulations,
-                            c_puct=c_puct, temperature=temperature))
-        print(f"game {index + 1}/{games}: {len(game['moves'])} plies, "
+                            c_puct=c_puct, temperature=temperature,
+                            temp_moves=temp_moves, root_noise=root_noise))
+        print(f"game {len(records)}/{games}: {len(game['moves'])} plies, "
               f"{game['result']}, {time.time() - started:.1f}s", flush=True)
     return records
 
@@ -160,14 +191,21 @@ def main() -> None:
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=20261210)
     parser.add_argument("--network", action="store_true", help="用当前 CNN 检查点做先验与估值")
-    parser.add_argument("--model", default=None)
+    parser.add_argument("--model", default=None, help="作业三单网络检查点（cnn_demo.pt）")
+    parser.add_argument("--policy-model", default=None, help="实验四策略网络检查点")
+    parser.add_argument("--value-model", default=None, help="实验四价值网络检查点")
+    parser.add_argument("--root-noise", type=float, default=0.25, help="根节点 Dirichlet 噪声")
+    parser.add_argument("--temp-moves", type=int, default=20, help="前 N 手按 temperature 采样")
+    parser.add_argument("--max-plies", type=int, default=200, help="单局手数上限，超出按和棋处理")
     parser.add_argument("--output", default="data/puct_selfplay.json")
     args = parser.parse_args()
     if args.games < 1 or args.simulations < 1:
         parser.error("games/simulations 必须 >= 1")
 
     records = generate(args.games, args.simulations, args.c_puct, args.seed,
-                       args.network, args.model, args.temperature)
+                       args.network, args.model, args.temperature,
+                       args.policy_model, args.value_model,
+                       args.root_noise, args.temp_moves, args.max_plies)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")

@@ -1,0 +1,44 @@
+{
+  "metadata": {
+    "round": 1,
+    "seed": 2026,
+    "games": 20,
+    "train_positions": 902,
+    "validation_positions": 174,
+    "epochs": 2,
+    "lr": 0.001,
+    "batch_size": 64,
+    "input": "puct_selfplay_r1.json",
+    "policy_init": "models/cnn_demo.pt"
+  },
+  "policy_history": [
+    {
+      "epoch": 1,
+      "train_policy_ce": 7.440822644667192,
+      "policy_ce": 6.50388240814209,
+      "policy_accuracy": 0.13793103396892548
+    },
+    {
+      "epoch": 2,
+      "train_policy_ce": 5.932235507373006,
+      "policy_ce": 5.422964096069336,
+      "policy_accuracy": 0.13793103396892548
+    }
+  ],
+  "value_history": [
+    {
+      "epoch": 1,
+      "train_value_ce": 0.5428945856073876,
+      "value_ce": 0.01717502437531948,
+      "value_accuracy": 1.0,
+      "value_mae": 0.033594220876693726
+    },
+    {
+      "epoch": 2,
+      "train_value_ce": 0.0018498397664618354,
+      "value_ce": 5.570581379288342e-06,
+      "value_accuracy": 1.0,
+      "value_mae": 1.1140587957925163e-05
+    }
+  ]
+}
