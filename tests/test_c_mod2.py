@@ -56,7 +56,7 @@ class CMod2Test(unittest.TestCase):
 
     def test_invalid_engine_before_enqueue(self):
         with patch('app.ThreadPoolExecutor.submit') as submit:
-            for name in ('', 'bogus', 'adapter', '__init__', '../mcts', 'alphazero', [], 1):
+            for name in ('', 'bogus', 'adapter', '__init__', '../mcts', [], 1):
                 response = self.client.post('/api/ai', json={'state': dump_state(Game()), 'engine': name})
                 self.assertEqual(response.status_code, 400, name)
             submit.assert_not_called()

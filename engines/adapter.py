@@ -2,13 +2,13 @@ import importlib
 import os
 
 
-AVAILABLE_ENGINES = ('rule_based', 'mcts', 'cnn', 'mock')
+AVAILABLE_ENGINES = ('rule_based', 'mcts', 'cnn', 'alphazero', 'mock')
 
 
 def resolve_engine(name=None):
     name = os.environ.get('TIGER_ENGINE', 'rule_based') if name is None else name
     if not isinstance(name, str) or name not in AVAILABLE_ENGINES:
-        raise ValueError('没有这个引擎；可选 rule_based / mcts / cnn / mock')
+        raise ValueError('没有这个引擎；可选 rule_based / mcts / cnn / alphazero / mock')
     if os.environ.get('TIGER_ENGINE_API') == 'legacy' and name != 'mock':
         raise ValueError('正式引擎使用 choose_move(game)，请清除 TIGER_ENGINE_API=legacy')
     return name

@@ -406,7 +406,7 @@
   }
 
   function engineLabel() {
-    return {mcts:'MCTS',cnn:'CNN',rule_based:'Alpha-Beta'}[engineName()] || engineName();
+    return {mcts:'MCTS',cnn:'CNN',alphazero:'AlphaZero',rule_based:'Alpha-Beta'}[engineName()] || engineName();
   }
 
   function describeMove(rec) {

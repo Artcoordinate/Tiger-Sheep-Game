@@ -1,0 +1,57 @@
+{
+  "metadata": {
+    "round": 4,
+    "seed": 2026,
+    "games": 60,
+    "train_positions": 1820,
+    "validation_positions": 356,
+    "epochs": 3,
+    "lr": 0.001,
+    "batch_size": 64,
+    "input": "mixed_balanced_selfplay.json",
+    "policy_init": "models/policy_rl.pt"
+  },
+  "policy_history": [
+    {
+      "epoch": 1,
+      "train_policy_ce": 3.8377795711978453,
+      "policy_ce": 3.5014123916625977,
+      "policy_accuracy": 0.2247191071510315
+    },
+    {
+      "epoch": 2,
+      "train_policy_ce": 3.436069290454571,
+      "policy_ce": 3.381014823913574,
+      "policy_accuracy": 0.3342696726322174
+    },
+    {
+      "epoch": 3,
+      "train_policy_ce": 3.1601439177334965,
+      "policy_ce": 3.2345101833343506,
+      "policy_accuracy": 0.3398876488208771
+    }
+  ],
+  "value_history": [
+    {
+      "epoch": 1,
+      "train_value_ce": 0.2933377041921511,
+      "value_ce": 0.4955237805843353,
+      "value_accuracy": 0.716292142868042,
+      "value_mae": 0.5949155688285828
+    },
+    {
+      "epoch": 2,
+      "train_value_ce": 0.279115501668427,
+      "value_ce": 0.44807738065719604,
+      "value_accuracy": 0.7921348214149475,
+      "value_mae": 0.5193995237350464
+    },
+    {
+      "epoch": 3,
+      "train_value_ce": 0.2615927648085814,
+      "value_ce": 0.4965078830718994,
+      "value_accuracy": 0.766853928565979,
+      "value_mae": 0.5143473148345947
+    }
+  ]
+}
