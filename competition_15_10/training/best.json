@@ -1,0 +1,22 @@
+{
+  "best": {
+    "king": "round_00019/king",
+    "minister": "round_00018/minister"
+  },
+  "completed": 21,
+  "promoted": {
+    "king": [
+      "initial",
+      "round_00019/king"
+    ],
+    "minister": [
+      "initial",
+      "round_00008/minister",
+      "round_00009/minister",
+      "round_00018/minister"
+    ]
+  },
+  "rule": "6b4e7ec0ac2276b92f105d96f6b59a280ca75dbd9b7a13e977d967403a9f625c",
+  "version": 2,
+  "legacy": 3
+}

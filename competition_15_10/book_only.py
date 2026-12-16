@@ -1,0 +1,64 @@
+"""Root tactical search embedded in the team's PUCT. No change to game rules."""
+from math import exp, tanh
+from time import monotonic
+from core.rules import Game
+from endgame import probe
+from hybrid import choose as tactical, position
+from mod3.puct import choose as puct
+
+
+class SearchGame(Game):
+    def copy(self):
+        # Old snapshots are read-only. Each branch owns all mutable rule fields.
+        child = SearchGame()
+        child._restore(self._snapshot())
+        child.history = self.history[-64:]
+        return child
+
+
+def choose(game, provider, budget=1.0, simulations=64, c_puct=1.5, output=None):
+    start = monotonic()
+    g = SearchGame()
+    g._restore(game._snapshot())
+    g.history = game.history[-64:]
+    proven = probe(g, min(.045, budget * .09))
+    if proven:
+        move, distance, source = proven
+        return move, dict(depth=distance, simulations=0, changed_by_mcts=False,
+                          proof=source, win_in_at_most=distance, seconds=monotonic()-start)
+    guidance = {}
+    preferred, stats = tactical(g, provider, budget=min(.3, budget * .35),
+                                depth=4, guidance=guidance)
+    stats.update(simulations=0, changed_by_mcts=False)
+    remaining = budget - (monotonic() - start)
+    if not guidance or remaining <= 0:
+        stats["seconds"] = monotonic() - start
+        return preferred, stats
+    net = provider.policy_fn(g)
+    weights = {m: (.01 + net[m]) * exp(b / 16) for m, b in guidance.items()}
+    total = sum(weights.values())
+    root = {m: .28 * w / total + .72 * (m == preferred) for m,w in weights.items()}
+
+    def priors(node):
+        if node.moves == g.moves:
+            return root
+        return provider.policy_fn(node)
+
+    def score(node):
+        # Keep the network estimate, damp overconfidence on low-mobility boards.
+        raw = position(node)
+        sign = 1 if node.player == 1 else -1
+        if raw > 500000:
+            return float(sign)
+        tactical_value = tanh((raw - 150 * g.captured - 195) / 165)
+        return .45 * provider.value_fn(node) + .55 * sign * tactical_value
+
+    visits = {}
+    move, distribution = puct(g, priors, score, simulations=simulations, c_puct=c_puct,
+                              time_limit=remaining, avoid_repetition=False,
+                              root_moves=guidance, stats=visits)
+    if output is not None:
+        output.update(distribution)
+    stats.update(simulations=visits["simulations"], changed_by_mcts=move != preferred,
+                 visit_fraction=distribution[move], seconds=monotonic() - start)
+    return move, stats

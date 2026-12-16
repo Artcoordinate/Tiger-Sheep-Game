@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>国王与大臣棋 · 37 点</title>
+<link rel="stylesheet" href="../static/css/style.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>国王与大臣棋</h1>
+      <p>37 点棋盘 · 2 王 vs 23 大臣</p>
+    </div>
+    <div class="topbar-tags">
+      <div class="rule-tag">
+        <label for="mode-select">对手</label>
+        <select id="mode-select">
+          <option value="ai">电脑执大臣 · 我执王</option>
+          <option value="ai-king">电脑执王 · 我执大臣</option>
+          <option value="human">真人双人</option>
+        </select>
+      </div>
+      <div class="rule-tag">
+        <label for="engine-select">算法</label>
+        <select id="engine-select">
+          <option value="rule_based">Alpha-Beta</option>
+          <option value="mcts">MCTS</option>
+        <option value="cnn">CNN（实验三）</option>
+        <option value="alphazero" selected>终局库 + Alpha-Beta + MCTS</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <section class="cnn-panel" aria-label="CNN局面分析">
+    <div><b>策略/价值与实验四搜索分析</b> <button id="cnn-analyze" type="button">分析当前局面</button></div>
+    <p id="cnn-status">点击分析查看合法动作概率与估值。首次加载模型可能稍慢。</p>
+    <p id="cnn-value"></p><ol id="cnn-recommendations"></ol>
+    <small>估值范围 −1 至 +1，视角为当前行棋方；不是经过校准的胜率。推荐概率仅在合法动作间归一化。</small>
+  </section>
+  <p id="live-clocks">正在创建计时对局（黑棋 15 分钟，白棋 10 分钟）…</p><button id="live-resign" type="button">认输</button>
+  <main class="layout">
+
+    <section class="board-wrap">
+      <canvas id="board"></canvas>
+
+      <div class="overlay hidden" id="overlay">
+        <div class="overlay-card">
+          <div class="overlay-icon" id="over-icon">♔</div>
+          <h2 id="over-title">对局结束</h2>
+          <p id="over-desc"></p>
+          <button class="btn primary" id="over-restart">再来一局</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="record-panel">
+      <div class="record-head">
+        <span>棋谱</span>
+        <span class="record-count" id="record-count">0 手</span>
+      </div>
+      <button class="btn record-exit hidden" id="btn-replay-exit">← 回到当前</button>
+      <ol class="record-list" id="record-list"></ol>
+      <p class="record-empty" id="record-empty">
+        还没有落子。走一步就会记在这里，点任意一手可以回看当时的局面。
+      </p>
+      <div class="record-foot">已存 <b id="archive-count">0</b> 局棋谱</div>
+    </aside>
+
+    <aside class="panel">
+
+      <div class="turn-card" id="turn-card">
+        <span class="turn-dot" id="turn-dot"></span>
+        <div class="turn-body">
+          <small>当前回合</small>
+          <strong id="turn-text">白方 · 大臣</strong>
+        </div>
+      </div>
+
+      <ul class="stats">
+        <li>
+          <span>大臣在场</span>
+          <b id="stat-minister">8</b>
+        </li>
+        <li>
+          <span>大臣手中</span>
+          <b id="stat-hand">15</b>
+        </li>
+        <li>
+          <span>回合步数</span>
+          <b id="stat-ply">0</b>
+        </li>
+        <li>
+          <span>大臣被吃</span>
+          <b id="stat-eaten">0</b>
+        </li>
+      </ul>
+
+      <p class="hint" id="hint">点击自己的棋子选中，再点发亮的相邻空位移动。</p>
+
+      <div class="btns">
+        <button class="btn" id="btn-restart">重新开始</button>
+        <button class="btn" id="btn-undo">悔棋</button>
+      </div>
+
+      <div class="btns">
+        <button class="btn" id="btn-export-sgf">导出本局</button>
+        <button class="btn" id="btn-import-sgf">导入棋谱</button>
+      </div>
+
+      <button class="btn wide" id="btn-export-all">导出全部棋谱（0 局）</button>
+      <input type="file" id="file-input" accept=".sgf,.txt,text/plain" hidden>
+
+      <div class="legend">
+        <div class="legend-row">
+          <span class="piece king"></span>
+          <span>王（黑）· 2 枚</span>
+        </div>
+        <div class="legend-row">
+          <span class="piece minister"></span>
+          <span>大臣（白）· 8 在场 + 15 待放</span>
+        </div>
+      </div>
+
+      <p class="footnote">
+        棋盘拓扑与规则取自 A 的 board.py / rules.py<br>
+        37 点 · 76 连边 · 王先走 · 大臣前 15 手添子 · 王吃满 11 枚获胜
+      </p>
+
+    </aside>
+
+  </main>
+</div>
+
+<script src="../static/js/board_data.js"></script>
+<script src="../static/js/rules_stub.js"></script>
+<script src="../static/js/sgf.js"></script>
+<script src="../static/js/api.js"></script>
+<script src="../static/js/board.js"></script>
+<script src="../static/js/cnn_panel.js"></script>
+<script src="../static/js/game.js"></script>
+</body>
+</html>
